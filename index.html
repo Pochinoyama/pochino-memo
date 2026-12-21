@@ -1,0 +1,1446 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#a855c7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="メモ帳">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ローカルメモ帳</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#f9f6fc; --surface:#ffffff; --surface-alt:#f0e9f7; --surface-2:#f7f1fa;
+    --text:#2b2340; --dim:#6f6584; --faint:#9a8fb0;
+    --border:#e6dcf0; --border-strong:#d5c6e8;
+    --accent:#7c5cbf; --accent-soft:#ede6f8; --on-accent:#ffffff;
+    --pink:#c95b92; --pink-soft:#fae8f1;
+    --gold:#a97a14; --gold-soft:#faf0d7;
+    --danger:#b03a5b; --danger-soft:#fae6ec;
+    --ok:#3d8a4f; --ok-soft:#e4f3e7;
+    --radius:16px; --radius-s:10px;
+    --shadow:0 1px 3px rgba(80,50,140,.08),0 4px 16px rgba(80,50,140,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#151020; --surface:#221a33; --surface-alt:#2c2242; --surface-2:#281e3c;
+      --text:#efeaf7; --dim:#b3a8c9; --faint:#877ca3;
+      --border:#3a2f52; --border-strong:#4c3d6b;
+      --accent:#b79df0; --accent-soft:#352a52; --on-accent:#1d1430;
+      --pink:#eda3c6; --pink-soft:#402338;
+      --gold:#e3bc55; --gold-soft:#3d3319;
+      --danger:#eda0b6; --danger-soft:#40222e;
+      --ok:#93d6a4; --ok-soft:#1f3527;
+      --shadow:0 1px 3px rgba(0,0,0,.35),0 4px 16px rgba(0,0,0,.25);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI",system-ui,-apple-system,sans-serif;
+    font-size:16px; line-height:1.55;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,[role="button"],select,summary,input:not([type="checkbox"]),textarea{font:inherit;color:inherit}
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.75rem}
+  button{cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  .wrap{max-width:42rem;margin:0 auto;padding:0 1rem 7rem}
+  /* ---------- top sync line ---------- */
+  .topline{display:flex;align-items:center;gap:.5rem;padding-top:1rem}
+  .sync-status{flex:1;min-width:0;font-size:.85rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+    border:1px solid var(--border);background:var(--surface);color:var(--text);
+    border-radius:999px;padding:.45rem 1rem;font-size:.9rem;font-weight:600;min-height:2.75rem;
+  }
+  .btn-accent{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .btn-pink{background:var(--pink);border-color:var(--pink);color:#fff}
+  @media (prefers-color-scheme: dark){.btn-pink{color:#2b1220}}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--dim)}
+  .btn-danger{background:var(--danger);border-color:var(--danger);color:#fff}
+  @media (prefers-color-scheme: dark){.btn-danger{color:#2e1019}}
+  .btn-sm{min-height:2.5rem;padding:.3rem .85rem;font-size:.85rem}
+  .btn-block{width:100%}
+  .count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:1.35rem;height:1.35rem;padding:0 .3rem;border-radius:999px;background:var(--pink);color:#fff;font-size:.75rem;font-weight:800;line-height:1}
+  /* ---------- search & chips ---------- */
+  .searchbox{position:relative;margin-top:.85rem}
+  .searchbox input{
+    width:100%;padding:.65rem 2.6rem .65rem 1rem;border-radius:999px;
+    border:1px solid var(--border);background:var(--surface);font-size:16px;min-height:3rem;
+  }
+  .searchbox input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+  .search-clear{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--dim);font-size:1.1rem;min-width:2.75rem;border-radius:999px}
+  .chips{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}
+  .chip{
+    display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;
+    border:1px solid var(--border);background:var(--surface);color:var(--text);
+    padding:.35rem .85rem;font-size:.88rem;font-weight:600;min-height:2.5rem;
+  }
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .chip-tag[aria-pressed="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
+  @media (prefers-color-scheme: dark){.chip-tag[aria-pressed="true"]{color:#2b1220}}
+  .filter-line{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-top:.7rem;font-size:.85rem;color:var(--dim)}
+  /* ---------- notices ---------- */
+  .notice{margin-top:.9rem;border-radius:var(--radius);padding:.85rem 1rem;font-size:.9rem;line-height:1.6;border:1px solid var(--border);background:var(--surface)}
+  .notice-warn{background:var(--gold-soft);border-color:var(--gold)}
+  .notice-danger{background:var(--danger-soft);border-color:var(--danger)}
+  .notice-ok{background:var(--ok-soft);border-color:var(--ok)}
+  .notice p{margin:0}
+  .notice .row{display:flex;gap:.5rem;align-items:flex-start}
+  /* ---------- memo cards ---------- */
+  .list-head{display:flex;align-items:baseline;gap:.6rem;margin:1.1rem 0 .6rem}
+  .list-head h2{font-size:1rem;margin:0}
+  .list-head .n{font-size:.85rem;color:var(--dim)}
+  .card{
+    display:block;width:100%;text-align:left;background:var(--surface);
+    border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);
+    padding:.95rem 1rem;margin-bottom:.7rem;cursor:pointer;
+  }
+  .card:active{transform:scale(.995)}
+  .card-top{display:flex;align-items:flex-start;gap:.5rem}
+  .card-pin{font-size:1rem;line-height:1.4;flex:none}
+  .card-title{flex:1;min-width:0;font-weight:800;font-size:1.02rem;line-height:1.45;word-break:break-word}
+  .card-summary{margin:.35rem 0 0;color:var(--dim);font-size:.9rem;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  .card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.6rem;font-size:.78rem;color:var(--faint)}
+  .pill{display:inline-flex;align-items:center;gap:.25rem;border-radius:999px;padding:.14rem .6rem;font-size:.76rem;font-weight:700;line-height:1.5;background:var(--surface-alt);color:var(--text)}
+  .pill-cat{background:var(--accent-soft)}
+  .pill-status-pending{background:var(--gold-soft);color:var(--gold)}
+  .pill-status-done{background:var(--ok-soft);color:var(--ok)}
+  .badge{display:inline-flex;align-items:center;border-radius:999px;padding:.14rem .6rem;font-size:.76rem;font-weight:800;line-height:1.5}
+  .badge-pending{background:var(--gold);color:#fff}
+  .badge-new{background:var(--pink);color:#fff}
+  .badge-conflict{background:var(--danger);color:#fff}
+  .badge-delete{background:var(--text);color:var(--bg)}
+  .card.is-delete{opacity:.65}
+  .card.is-delete .card-title{text-decoration:line-through}
+  .empty{padding:2.6rem 1rem;text-align:center;color:var(--dim);font-size:.95rem;line-height:1.8}
+  .empty .big{font-size:2rem;display:block;margin-bottom:.4rem}
+  /* ---------- FAB ---------- */
+  .fab{
+    position:fixed;right:1rem;z-index:30;width:3.6rem;height:3.6rem;border-radius:50%;
+    border:none;background:var(--accent);color:var(--on-accent);font-size:1.8rem;line-height:1;
+    box-shadow:0 6px 20px rgba(80,50,140,.35);
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 1rem);
+  }
+  /* ---------- overlay views ---------- */
+  .overlay{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .overlay-inner{max-width:42rem;margin:0 auto;padding:0 1rem calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 2rem)}
+  .view-head{display:flex;align-items:center;gap:.5rem;padding-top:.9rem;position:sticky;top:0;background:var(--bg);z-index:2;padding-bottom:.6rem}
+  .view-head h2{flex:1;min-width:0;font-size:1.05rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:2.75rem;height:2.75rem;min-height:2.75rem;border-radius:50%;border:1px solid var(--border);background:var(--surface);font-size:1.05rem;flex:none}
+  /* detail */
+  .detail-title{font-size:1.35rem;font-weight:900;line-height:1.45;margin:.6rem 0 .5rem;word-break:break-word}
+  .detail-meta{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+  .detail-summary{color:var(--dim);font-size:.95rem;line-height:1.65;margin:.4rem 0;word-break:break-word}
+  .detail-body{
+    margin-top:1rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:1rem 1.05rem;font-size:.98rem;line-height:1.8;white-space:pre-wrap;word-break:break-word;min-height:6rem;
+  }
+  .detail-body:empty::before{content:"（本文なし）";color:var(--faint)}
+  .detail-dates{margin-top:.8rem;font-size:.8rem;color:var(--faint);line-height:1.7}
+  .link-out{color:var(--accent);word-break:break-all}
+  .action-row{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:1.1rem}
+  /* conflict compare */
+  .compare{display:grid;gap:.7rem;margin-top:.7rem}
+  @media (min-width:640px){.compare{grid-template-columns:1fr 1fr}}
+  .compare-box{border:1px solid var(--border);border-radius:var(--radius-s);background:var(--surface);padding:.8rem .9rem}
+  .compare-box h4{margin:0 0 .45rem;font-size:.88rem}
+  .compare-box .cb-body{font-size:.88rem;line-height:1.65;white-space:pre-wrap;word-break:break-word;max-height:16rem;overflow-y:auto;color:var(--dim)}
+  .compare-box .cb-title{font-weight:800;font-size:.95rem;margin-bottom:.3rem;word-break:break-word}
+  /* ---------- forms ---------- */
+  .field{margin-top:1rem}
+  .field label,.field .flabel{display:block;font-size:.88rem;font-weight:700;margin-bottom:.4rem}
+  .field input[type="text"],.field input[type="url"],.field input[type="password"],.field select,.field textarea{
+    width:100%;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-s);
+    padding:.65rem .8rem;font-size:16px;
+  }
+  .field textarea{line-height:1.7;resize:vertical}
+  .field .hint{font-size:.8rem;color:var(--dim);margin-top:.35rem;line-height:1.6}
+  .field .err{font-size:.85rem;color:var(--danger);margin-top:.35rem;line-height:1.6}
+  .checkline{display:flex;align-items:center;gap:.6rem;padding:.6rem 0;min-height:2.75rem;cursor:pointer;font-weight:600;font-size:.95rem}
+  .checkline input[type="checkbox"]{width:1.4rem;height:1.4rem;accent-color:var(--accent);flex:none}
+  .tagpick{display:flex;flex-wrap:wrap;gap:.45rem}
+  .tagpick .chip[aria-pressed="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
+  @media (prefers-color-scheme: dark){.tagpick .chip[aria-pressed="true"]{color:#2b1220}}
+  .inline-add{display:flex;gap:.5rem;margin-top:.55rem}
+  .inline-add input{flex:1;min-width:0}
+  .form-actions{display:flex;gap:.55rem;margin-top:1.4rem;flex-wrap:wrap}
+  .form-actions .grow{flex:1}
+  /* settings */
+  .set-section{margin-top:1.4rem;border-top:1px solid var(--border);padding-top:1.1rem}
+  .set-section h3{font-size:.98rem;margin:0 0 .3rem}
+  .set-section .desc{font-size:.85rem;color:var(--dim);line-height:1.65;margin:0 0 .6rem}
+  .msg{margin-top:.9rem;font-size:.9rem;line-height:1.6;border-radius:var(--radius-s);padding:.7rem .9rem;display:none}
+  .msg.show{display:block}
+  .msg-err{background:var(--danger-soft);color:var(--danger)}
+  .msg-ok{background:var(--ok-soft);color:var(--ok)}
+  .spin{display:inline-block;animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){.spin{animation:none}.card:active{transform:none}}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap" id="listView">
+  <div class="topline">
+    <p class="sync-status" id="syncStatus">端末内のメモを表示しています</p>
+    <button type="button" class="btn btn-sm" id="settingsBtn" aria-label="設定を開く">⚙ 設定</button>
+    <button type="button" class="btn btn-sm btn-accent" id="syncBtn">↻ 同期</button>
+  </div>
+
+  <div id="bannerArea"></div>
+
+  <div class="searchbox">
+    <label class="sr-only" for="searchInput">メモを検索</label>
+    <input type="search" id="searchInput" placeholder="タイトル・本文・タグで検索" autocomplete="off" />
+    <button type="button" class="search-clear" id="searchClear" aria-label="検索を消す" hidden>×</button>
+  </div>
+
+  <div class="chips" id="categoryChips" role="group" aria-label="カテゴリで絞り込み"></div>
+  <div class="filter-line" id="tagFilterLine" hidden></div>
+
+  <div class="list-head">
+    <h2>メモ</h2>
+    <span class="n" id="listCount"></span>
+    <span style="flex:1"></span>
+    <label style="display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;color:var(--dim);cursor:pointer;min-height:2.5rem">
+      <input type="checkbox" id="simpleToggle" style="width:1.2rem;height:1.2rem;accent-color:var(--accent)" />
+      シンプル表示
+    </label>
+  </div>
+  <div id="memoList"></div>
+</div>
+
+<button type="button" class="fab" id="addBtn" aria-label="メモを追加">＋</button>
+
+<!-- detail -->
+<div class="overlay" id="detailView" hidden>
+  <div class="overlay-inner">
+    <div class="view-head">
+      <button type="button" class="icon-btn" id="detailBack" aria-label="一覧に戻る">←</button>
+      <h2>メモの詳細</h2>
+      <button type="button" class="btn btn-sm btn-accent" id="detailEditBtn">編集</button>
+    </div>
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<!-- edit / add -->
+<div class="overlay" id="editView" hidden>
+  <div class="overlay-inner">
+    <div class="view-head">
+      <button type="button" class="icon-btn" id="editBack" aria-label="キャンセルして戻る">←</button>
+      <h2 id="editTitle">メモを追加</h2>
+    </div>
+    <form id="editForm" novalidate>
+      <div class="field">
+        <label for="fTitle">タイトル</label>
+        <input type="text" id="fTitle" placeholder="空なら本文の1行目が仮タイトルになります" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="fBody">本文</label>
+        <textarea id="fBody" rows="9" placeholder="メモの本文"></textarea>
+      </div>
+      <div class="field">
+        <label for="fSummary">要約</label>
+        <input type="text" id="fSummary" placeholder="一覧に出る短い要約（任意）" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="fCategory">カテゴリ</label>
+        <select id="fCategory"></select>
+        <p class="hint">選ばない（なし）場合は「未処理」のメモになります。新しいカテゴリ名は下の欄から追加できます。</p>
+        <div class="inline-add">
+          <input type="text" id="fNewCategory" placeholder="新しいカテゴリ名" autocomplete="off" aria-label="新しいカテゴリ名" />
+          <button type="button" class="btn btn-sm" id="fAddCategoryBtn">追加</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="flabel" id="tagPickLabel">タグ</span>
+        <div class="tagpick" id="fTagPick" role="group" aria-labelledby="tagPickLabel"></div>
+        <div class="inline-add">
+          <input type="text" id="fNewTag" placeholder="新しいタグ名" autocomplete="off" aria-label="新しいタグ名" />
+          <button type="button" class="btn btn-sm" id="fAddTagBtn">追加して選ぶ</button>
+        </div>
+        <p class="hint">新しいタグ・カテゴリは、次に同期する時にNotion側へも登録されます。</p>
+      </div>
+      <div class="field">
+        <label for="fLink">リンク</label>
+        <input type="url" id="fLink" placeholder="https://…" autocomplete="off" inputmode="url" />
+      </div>
+      <div class="field">
+        <label for="fStatus">状態</label>
+        <select id="fStatus">
+          <option value="未処理">未処理</option>
+          <option value="分類済み">分類済み</option>
+          <option value="完了">完了</option>
+        </select>
+      </div>
+      <label class="checkline"><input type="checkbox" id="fPinned" /> 📌 ピン留めする</label>
+      <div class="msg msg-err" id="editMsg" role="alert"></div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-accent grow" id="editSaveBtn">保存する</button>
+        <button type="button" class="btn" id="editCancelBtn">キャンセル</button>
+      </div>
+      <div id="deleteZone"></div>
+    </form>
+  </div>
+</div>
+
+<!-- settings -->
+<div class="overlay" id="settingsView" hidden>
+  <div class="overlay-inner">
+    <div class="view-head">
+      <button type="button" class="icon-btn" id="settingsBack" aria-label="一覧に戻る">←</button>
+      <h2>設定</h2>
+    </div>
+
+    <div class="set-section" style="border-top:none;padding-top:.2rem;margin-top:.4rem">
+      <h3>Notionとの同期</h3>
+      <p class="desc">自分のNotionワークスペース専用の接続（内部インテグレーション）のシークレットを使って、この端末からNotion APIへ直接つなぎます。シークレットはこの画面以外には送られません。</p>
+      <div class="field">
+        <label for="sSecret">インテグレーションのシークレット</label>
+        <input type="password" id="sSecret" placeholder="ntn_ で始まる文字列" autocomplete="off" />
+        <div class="err" id="secretErr" role="alert" hidden></div>
+        <label class="checkline"><input type="checkbox" id="sRemember" /> この端末に覚える（オフの間は、開いている間だけ保持します）</label>
+      </div>
+      <div class="field">
+        <label for="sDsId">データソースID</label>
+        <input type="text" id="sDsId" autocomplete="off" />
+        <p class="hint">メモ帳データベースのデータソースIDです。通常は変更不要です。</p>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-accent grow" id="sSaveBtn">接続設定を保存</button>
+        <button type="button" class="btn" id="sSyncBtn">保存して同期</button>
+      </div>
+      <div class="msg" id="settingsMsg" role="status"></div>
+    </div>
+
+    <div class="set-section">
+      <h3>データの書き出し・取り込み</h3>
+      <p class="desc">メモはこの端末のブラウザ内に保存されています。ブラウザの保存領域が整理されると消えることがあるので、ときどき書き出してファイルとして残してください。</p>
+      <div class="form-actions" style="margin-top:.4rem">
+        <button type="button" class="btn grow" id="exportJsonBtn">JSONで書き出す</button>
+        <button type="button" class="btn grow" id="exportMdBtn">Markdownで書き出す</button>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn grow" id="importBtn">JSONを取り込む</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden />
+      </div>
+      <p class="desc" style="margin-top:.5rem">取り込むと、端末内のメモはファイルの内容で置き換わります（Notion側は変わりません）。</p>
+      <div class="msg" id="importMsg" role="status"></div>
+    </div>
+
+    <div class="set-section">
+      <h3>端末内の全データを消去</h3>
+      <p class="desc">この端末に保存したメモ・接続設定をすべて消します。<strong>Notion側のメモは消えません</strong>（同期済みのメモは、次に同期すれば戻ってきます）。まだ同期していないメモは失われます。</p>
+      <div id="wipeZone">
+        <button type="button" class="btn btn-danger" id="wipeBtn">全データを消去する</button>
+      </div>
+      <div class="msg" id="wipeMsg" role="status"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= storage ================= */
+var MEMOS_KEY = "rokaru-memos-v1";
+var OPTS_KEY  = "rokaru-options-v1";
+var SET_KEY   = "rokaru-settings-v1";
+var SIMPLE_KEY= "rokaru-simple-view";
+var DEFAULT_DS_ID = "43cd936d-28a6-8126-8e34-000b4baf2d73";
+var DEFAULT_CATEGORIES = ["アイデア・着想","創作メモ","やること・予定","リンク・調べもの","デザイン・画像","生活・お金","日常・その他"];
+var STATUSES = ["未処理","分類済み","完了"];
+var CATEGORY_EMOJI = {
+  "アイデア・着想":"💡","創作メモ":"✍️","やること・予定":"✅","リンク・調べもの":"🔗",
+  "デザイン・画像":"🎨","生活・お金":"💰","日常・その他":"📝"
+};
+function catEmoji(name){ return CATEGORY_EMOJI[name] || "🏷️"; }
+
+function uid(){
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,10);
+}
+function nowIso(){ return new Date().toISOString(); }
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function fmtDate(iso){
+  if(!iso) return "";
+  var d = new Date(iso); if(isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}).format(d);
+}
+function fmtFull(iso){
+  if(!iso) return "";
+  var d = new Date(iso); if(isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("ja-JP",{year:"numeric",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}).format(d);
+}
+function provisionalTitle(body){
+  var lines = String(body||"").split(/\r?\n/);
+  for (var i=0;i<lines.length;i++){
+    var t = lines[i].replace(/^#+\s*/,"").trim();
+    if (t) return t.length > 40 ? t.slice(0,40) + "…" : t;
+  }
+  return "無題メモ";
+}
+function displayTitle(m){ return (m.title && m.title.trim()) ? m.title : provisionalTitle(m.body); }
+
+/* State
+   memo: { id, notionId, notionUrl, title, summary, category, tags[], body,
+           pinned, status, link, createdAt, updatedAt,
+           notionUpdatedAt (Notion last_edited_time at last sync = base),
+           dirty (has unsent local changes), isNew (never sent),
+           pendingDelete, conflict: null | {type:"changed"|"deleted", current:{...}|null} }
+*/
+var state = {
+  memos: [],
+  categories: DEFAULT_CATEGORIES.slice(),
+  extraTags: [],           // tags known but maybe unused
+  settings: { secret:"", remember:false, dsId:DEFAULT_DS_ID, lastSyncAt:null, lastSyncNote:"" },
+  search: "",
+  category: null,
+  tagFilter: null,
+  simple: false,
+  detailId: null,
+  editingId: null,         // null = adding
+  syncing: false
+};
+
+function saveMemos(){
+  try{ localStorage.setItem(MEMOS_KEY, JSON.stringify(state.memos)); }catch(e){}
+}
+function saveOptions(){
+  try{ localStorage.setItem(OPTS_KEY, JSON.stringify({categories:state.categories, extraTags:state.extraTags})); }catch(e){}
+}
+function saveSettings(){
+  try{
+    var s = { dsId: state.settings.dsId, lastSyncAt: state.settings.lastSyncAt, lastSyncNote: state.settings.lastSyncNote,
+              remember: state.settings.remember, secret: state.settings.remember ? state.settings.secret : "" };
+    localStorage.setItem(SET_KEY, JSON.stringify(s));
+  }catch(e){}
+}
+function loadAll(){
+  try{
+    var m = JSON.parse(localStorage.getItem(MEMOS_KEY) || "[]");
+    if (Array.isArray(m)) state.memos = m.filter(function(x){ return x && typeof x.id === "string"; });
+  }catch(e){}
+  try{
+    var o = JSON.parse(localStorage.getItem(OPTS_KEY) || "null");
+    if (o && Array.isArray(o.categories) && o.categories.length) state.categories = o.categories;
+    if (o && Array.isArray(o.extraTags)) state.extraTags = o.extraTags;
+  }catch(e){}
+  try{
+    var s = JSON.parse(localStorage.getItem(SET_KEY) || "null");
+    if (s){
+      state.settings.dsId = s.dsId || DEFAULT_DS_ID;
+      state.settings.lastSyncAt = s.lastSyncAt || null;
+      state.settings.lastSyncNote = s.lastSyncNote || "";
+      state.settings.remember = !!s.remember;
+      if (s.remember && s.secret) state.settings.secret = s.secret;
+    }
+  }catch(e){}
+  try{ state.simple = localStorage.getItem(SIMPLE_KEY) === "1"; }catch(e){}
+}
+function allTagNames(){
+  var set = {}, out = [];
+  state.memos.forEach(function(m){ (m.tags||[]).forEach(function(t){ if(!set[t]){set[t]=1;out.push(t);} }); });
+  state.extraTags.forEach(function(t){ if(!set[t]){set[t]=1;out.push(t);} });
+  return out;
+}
+function tagCount(name){
+  var n=0; state.memos.forEach(function(m){ if((m.tags||[]).indexOf(name)>=0) n++; }); return n;
+}
+function memoById(id){ for (var i=0;i<state.memos.length;i++) if (state.memos[i].id===id) return state.memos[i]; return null; }
+function sortedMemos(list){
+  return list.slice().sort(function(a,b){
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return String(b.updatedAt||"").localeCompare(String(a.updatedAt||""));
+  });
+}
+function filteredMemos(){
+  var q = state.search.trim().toLowerCase();
+  var list = state.memos.filter(function(m){
+    if (state.category && m.category !== state.category) return false;
+    if (state.tagFilter && (m.tags||[]).indexOf(state.tagFilter) < 0) return false;
+    if (!q) return true;
+    var hay = [displayTitle(m), m.summary||"", m.body||"", m.category||""].concat(m.tags||[]).join("\n").toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+  return sortedMemos(list);
+}
+function pendingCount(){ return state.memos.filter(function(m){ return m.isNew || m.dirty || m.pendingDelete; }).length; }
+function conflictCount(){ return state.memos.filter(function(m){ return !!m.conflict; }).length; }
+
+/* ================= list rendering ================= */
+var $ = function(id){ return document.getElementById(id); };
+
+function syncStatusText(){
+  var el = $("syncStatus");
+  if (state.syncing){ el.innerHTML = '<span class="spin">↻</span> Notionと同期中…'; return; }
+  var parts = [];
+  if (state.settings.lastSyncAt) parts.push("最終同期：" + fmtFull(state.settings.lastSyncAt));
+  else parts.push("まだ同期していません");
+  var p = pendingCount(); if (p) parts.push("未同期 " + p + "件");
+  var c = conflictCount(); if (c) parts.push("競合 " + c + "件");
+  el.textContent = parts.join(" ・ ");
+}
+
+function renderBanner(){
+  var area = $("bannerArea"); var html = "";
+  var c = conflictCount();
+  if (c > 0){
+    html += '<div class="notice notice-danger" role="alert"><div class="row"><span aria-hidden="true">⚠</span><p><strong>競合が ' + c + '件あります。</strong>オフライン／端末で編集中にNotion側でも変わったメモです。自動では上書きしません。各メモの詳細を開いて、どちらの内容を使うか選んでください。</p></div></div>';
+  }
+  if (!state.settings.secret){
+    html += '<div class="notice"><div class="row"><span aria-hidden="true">📴</span><p>いまは<strong>端末内だけ</strong>で使えます。Notionと同期するには、右上の「⚙ 設定」からインテグレーションのシークレットを入れてください。同期しなくても、追加・編集はこの端末に保存されます。</p></div></div>';
+  }
+  if (state.settings.lastSyncNote){
+    html += '<div class="notice"><p>' + esc(state.settings.lastSyncNote) + '</p></div>';
+  }
+  area.innerHTML = html;
+}
+
+function renderChips(){
+  var box = $("categoryChips"); var html = "";
+  html += '<button type="button" class="chip" data-cat="" aria-pressed="' + (state.category===null) + '">すべて</button>';
+  state.categories.forEach(function(c){
+    var n = 0; state.memos.forEach(function(m){ if (m.category===c) n++; });
+    html += '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (state.category===c) + '">' + catEmoji(c) + " " + esc(c) + (n ? ' <span style="opacity:.75">' + n + "</span>" : "") + "</button>";
+  });
+  box.innerHTML = html;
+  var btns = box.querySelectorAll("button[data-cat]");
+  for (var i=0;i<btns.length;i++){
+    btns[i].addEventListener("click", function(){
+      var v = this.getAttribute("data-cat");
+      state.category = v === "" ? null : v;
+      render();
+    });
+  }
+  var line = $("tagFilterLine");
+  if (state.tagFilter){
+    line.hidden = false;
+    line.innerHTML = '<span>タグで絞り込み中：</span><button type="button" class="chip chip-tag" aria-pressed="true">#' + esc(state.tagFilter) + ' ×</button><span>' + filteredMemos().length + '件</span>';
+    line.querySelector("button").addEventListener("click", function(){ state.tagFilter = null; render(); });
+  } else line.hidden = true;
+}
+
+function badgesFor(m){
+  var out = [];
+  if (m.conflict) out.push('<span class="badge badge-conflict">競合</span>');
+  else if (m.pendingDelete) out.push('<span class="badge badge-delete">削除予定</span>');
+  else if (m.isNew) out.push('<span class="badge badge-new">未同期</span>');
+  else if (m.dirty) out.push('<span class="badge badge-pending">送信待ち</span>');
+  return out.join("");
+}
+function statusPill(m){
+  if (m.status === "完了") return '<span class="pill pill-status-done">完了</span>';
+  if (m.status === "未処理") return '<span class="pill pill-status-pending">未処理</span>';
+  return '<span class="pill">分類済み</span>';
+}
+
+function renderList(){
+  syncStatusText(); renderBanner(); renderChips();
+  var list = filteredMemos();
+  $("listCount").textContent = state.memos.length === list.length
+    ? "全" + state.memos.length + "件"
+    : list.length + "件 / 全" + state.memos.length + "件";
+  var box = $("memoList");
+  if (state.memos.length === 0){
+    box.innerHTML = '<div class="empty"><span class="big" aria-hidden="true">🌸</span>まだメモがありません。<br>右下の ＋ から最初のメモを追加できます。<br>Notionに既存のメモがある場合は、設定でシークレットを入れて「同期」を押すと取り込まれます。</div>';
+    return;
+  }
+  if (list.length === 0){
+    box.innerHTML = '<div class="empty">条件に合うメモがありません。<br>検索や絞り込みを変えてみてください。</div>';
+    return;
+  }
+  var html = "";
+  list.forEach(function(m){
+    var title = displayTitle(m);
+    html += '<article class="card' + (m.pendingDelete ? " is-delete" : "") + '" data-id="' + esc(m.id) + '" tabindex="0" role="button" aria-label="' + esc(title) + ' の詳細を開く">';
+    if (state.simple){
+      html += '<div class="card-top">' + (m.pinned ? '<span class="card-pin" aria-hidden="true">📌</span>' : "")
+        + '<span class="card-title">' + esc(title) + "</span>" + badgesFor(m) + "</div>";
+      if (m.summary) html += '<p class="card-summary">' + esc(m.summary) + "</p>";
+    } else {
+      html += '<div class="card-top">' + (m.pinned ? '<span class="card-pin" aria-hidden="true">📌</span>' : "")
+        + '<span class="card-title">' + esc(title) + "</span>" + badgesFor(m) + "</div>";
+      if (m.summary) html += '<p class="card-summary">' + esc(m.summary) + "</p>";
+      else if (m.body) html += '<p class="card-summary">' + esc(String(m.body).replace(/\s+/g," ").slice(0,90)) + "</p>";
+      html += '<div class="card-meta">';
+      if (m.category) html += '<span class="pill pill-cat">' + catEmoji(m.category) + " " + esc(m.category) + "</span>";
+      html += statusPill(m);
+      (m.tags||[]).forEach(function(t){ html += '<span class="pill" data-tag="' + esc(t) + '">#' + esc(t) + "</span>"; });
+      html += '<span>' + fmtDate(m.updatedAt) + " 更新</span>";
+      html += "</div>";
+    }
+    html += "</article>";
+  });
+  box.innerHTML = html;
+  var cards = box.querySelectorAll(".card");
+  for (var i=0;i<cards.length;i++){
+    (function(card){
+      card.addEventListener("click", function(ev){
+        var tagEl = ev.target.closest ? ev.target.closest("[data-tag]") : null;
+        if (tagEl){ ev.stopPropagation(); state.tagFilter = tagEl.getAttribute("data-tag"); render(); window.scrollTo(0,0); return; }
+        openDetail(card.getAttribute("data-id"));
+      });
+      card.addEventListener("keydown", function(ev){
+        if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); openDetail(card.getAttribute("data-id")); }
+      });
+    })(cards[i]);
+  }
+}
+function render(){ renderList(); }
+</script>
+<script>
+"use strict";
+/* ================= views ================= */
+function showOverlay(id){
+  ["detailView","editView","settingsView"].forEach(function(v){ $(v).hidden = v !== id; });
+  if (id) $(id).scrollTop = 0;
+  $("addBtn").style.display = id ? "none" : "";
+}
+function closeOverlays(){ showOverlay(null); state.detailId = null; render(); }
+
+/* ================= detail ================= */
+function fieldSetHtml(f){
+  var h = "";
+  h += '<div class="cb-title">' + esc(displayTitle(f)) + "</div>";
+  if (f.category) h += '<p style="margin:.15rem 0">カテゴリ：' + esc(catEmoji(f.category) + " " + f.category) + "</p>";
+  if (f.summary) h += '<p style="margin:.15rem 0">要約：' + esc(f.summary) + "</p>";
+  if (f.tags && f.tags.length) h += '<p style="margin:.15rem 0">タグ：' + f.tags.map(function(t){return "#"+esc(t);}).join(" ") + "</p>";
+  h += '<p style="margin:.15rem 0">' + (f.pinned ? "📌 ピン留め" : "ピン留めなし") + (f.status ? " ／ " + esc(f.status) : "") + "</p>";
+  h += '<div class="cb-body">' + esc(f.body || "（本文なし）") + "</div>";
+  return h;
+}
+function openDetail(id){
+  var m = memoById(id); if (!m) return;
+  state.detailId = id;
+  var title = displayTitle(m);
+  var h = "";
+  h += '<h3 class="detail-title">' + (m.pinned ? "📌 " : "") + esc(title) + "</h3>";
+  h += '<div class="detail-meta">' + badgesFor(m);
+  if (m.category) h += '<span class="pill pill-cat">' + catEmoji(m.category) + " " + esc(m.category) + "</span>";
+  h += statusPill(m);
+  (m.tags||[]).forEach(function(t){ h += '<button type="button" class="pill" data-dtag="' + esc(t) + '" style="border:1px solid var(--border);cursor:pointer">#' + esc(t) + "</button>"; });
+  h += "</div>";
+  if (m.summary) h += '<p class="detail-summary">' + esc(m.summary) + "</p>";
+  if (m.link) h += '<p style="margin:.3rem 0"><a class="link-out" href="' + esc(m.link) + '" target="_blank" rel="noopener noreferrer">' + esc(m.link) + "</a></p>";
+  h += '<div class="detail-body">' + esc(m.body || "") + "</div>";
+  h += '<p class="detail-dates">作成：' + fmtFull(m.createdAt) + "<br>更新：" + fmtFull(m.updatedAt)
+     + (m.notionUpdatedAt ? "<br>Notion側の更新：" + fmtFull(m.notionUpdatedAt) : "<br>Notion側：未同期") + "</p>";
+
+  if (m.conflict){
+    h += '<div class="notice notice-danger" role="alert"><p><strong>このメモは競合しています。</strong>'
+      + (m.conflict.type === "deleted"
+          ? "端末で編集中に、このメモはNotion側で削除（ゴミ箱へ移動）されました。"
+          : "端末で編集中に、Notion側でもこのメモが変更されました。")
+      + "どちらを使うか選ぶまで、このメモは同期されません。</p>";
+    h += '<div class="compare"><div class="compare-box"><h4>端末の編集（自分の内容）</h4>' + fieldSetHtml(m) + "</div>";
+    if (m.conflict.current){
+      h += '<div class="compare-box"><h4>Notion側の現在</h4>' + fieldSetHtml(m.conflict.current) + "</div>";
+    }
+    h += "</div>";
+    h += '<div class="action-row">'
+      + '<button type="button" class="btn btn-accent" id="confMine">自分の編集を使う</button>'
+      + '<button type="button" class="btn" id="confTheirs">' + (m.conflict.type === "deleted" ? "編集を破棄する（削除を受け入れる）" : "Notion側の現在を使う") + "</button>"
+      + "</div>";
+    if (m.conflict.type === "deleted"){
+      h += '<p style="font-size:.85rem;color:var(--dim);margin-top:.5rem">「自分の編集を使う」を選ぶと、このメモは新しいメモとしてNotionへ送り直されます。</p>';
+    }
+    h += "</div>";
+  }
+  if (m.pendingDelete){
+    h += '<div class="notice notice-warn"><p><strong>削除予定です。</strong>次に同期した時にNotionのゴミ箱へ送られます。</p>'
+      + '<div class="action-row" style="margin-top:.6rem"><button type="button" class="btn" id="cancelDeleteBtn">削除を取り消す</button></div></div>';
+  }
+  h += '<div class="action-row"><button type="button" class="btn" id="detailCloseBtn">一覧に戻る</button></div>';
+  $("detailBody").innerHTML = h;
+  $("detailEditBtn").style.display = m.pendingDelete ? "none" : "";
+
+  var tagBtns = $("detailBody").querySelectorAll("[data-dtag]");
+  for (var i=0;i<tagBtns.length;i++){
+    tagBtns[i].addEventListener("click", function(){
+      state.tagFilter = this.getAttribute("data-dtag"); closeOverlays(); window.scrollTo(0,0);
+    });
+  }
+  $("detailCloseBtn").addEventListener("click", closeOverlays);
+  var cm = $("confMine"), ct = $("confTheirs");
+  if (cm) cm.addEventListener("click", function(){ resolveConflict(m, "mine"); });
+  if (ct) ct.addEventListener("click", function(){ resolveConflict(m, "theirs"); });
+  var cd = $("cancelDeleteBtn");
+  if (cd) cd.addEventListener("click", function(){
+    m.pendingDelete = false; m.dirty = !!m._wasDirtyBeforeDelete; delete m._wasDirtyBeforeDelete;
+    saveMemos(); openDetail(m.id); render();
+  });
+  showOverlay("detailView");
+}
+function resolveConflict(m, choice){
+  if (choice === "mine"){
+    if (m.conflict.type === "deleted"){
+      // Resend as a brand-new memo.
+      m.notionId = null; m.notionUrl = null; m.notionUpdatedAt = null;
+      m.isNew = true; m.dirty = false;
+    } else {
+      // Accept that the base moved: the next sync will push local values
+      // because the base now matches Notion's current version.
+      if (m.conflict.current) m.notionUpdatedAt = m.conflict.current.notionUpdatedAt || m.notionUpdatedAt;
+      m.dirty = true;
+    }
+    m.conflict = null;
+  } else {
+    if (m.conflict.type === "deleted" || !m.conflict.current){
+      state.memos = state.memos.filter(function(x){ return x.id !== m.id; });
+      saveMemos(); closeOverlays(); return;
+    }
+    var c = m.conflict.current;
+    m.title = c.title; m.summary = c.summary; m.category = c.category;
+    m.tags = (c.tags||[]).slice(); m.body = c.body; m.pinned = !!c.pinned;
+    m.status = c.status || m.status; m.link = c.link || "";
+    m.notionUpdatedAt = c.notionUpdatedAt || m.notionUpdatedAt;
+    m.updatedAt = nowIso(); m.dirty = false; m.isNew = false; m.conflict = null;
+  }
+  saveMemos(); openDetail(m.id); render();
+}
+
+/* ================= edit / add form ================= */
+var formTags = [];
+function renderFormTags(){
+  var box = $("fTagPick");
+  var names = allTagNames();
+  formTags.forEach(function(t){ if (names.indexOf(t) < 0) names.unshift(t); });
+  if (!names.length){ box.innerHTML = '<span style="font-size:.85rem;color:var(--dim)">まだタグがありません。下の欄から追加できます。</span>'; return; }
+  box.innerHTML = names.map(function(t){
+    var on = formTags.indexOf(t) >= 0;
+    return '<button type="button" class="chip" data-ftag="' + esc(t) + '" aria-pressed="' + on + '">#' + esc(t) + (tagCount(t) ? " " + tagCount(t) : "") + "</button>";
+  }).join("");
+  var btns = box.querySelectorAll("[data-ftag]");
+  for (var i=0;i<btns.length;i++){
+    btns[i].addEventListener("click", function(){
+      var t = this.getAttribute("data-ftag");
+      var ix = formTags.indexOf(t);
+      if (ix >= 0) formTags.splice(ix,1); else formTags.push(t);
+      renderFormTags();
+    });
+  }
+}
+function fillCategorySelect(selected){
+  var sel = $("fCategory");
+  var html = '<option value="">（なし）</option>';
+  state.categories.forEach(function(c){
+    html += '<option value="' + esc(c) + '"' + (c===selected ? " selected" : "") + ">" + catEmoji(c) + " " + esc(c) + "</option>";
+  });
+  if (selected && state.categories.indexOf(selected) < 0){
+    html += '<option value="' + esc(selected) + '" selected>🏷️ ' + esc(selected) + "</option>";
+  }
+  sel.innerHTML = html;
+}
+function openEdit(id){
+  var m = id ? memoById(id) : null;
+  state.editingId = id || null;
+  $("editTitle").textContent = m ? "メモを編集" : "メモを追加";
+  $("fTitle").value = m ? (m.title || "") : "";
+  $("fBody").value = m ? (m.body || "") : "";
+  $("fSummary").value = m ? (m.summary || "") : "";
+  $("fLink").value = m ? (m.link || "") : "";
+  $("fPinned").checked = m ? !!m.pinned : false;
+  $("fStatus").value = m ? (m.status || "未処理") : "未処理";
+  $("fStatus").dataset.touched = "";
+  fillCategorySelect(m ? m.category : "");
+  formTags = m ? (m.tags||[]).slice() : [];
+  renderFormTags();
+  showEditMsg("");
+  var dz = $("deleteZone");
+  if (m && !m.isNew){
+    dz.innerHTML = '<div class="set-section"><h3>このメモを削除</h3><p class="desc">「削除予定」として保持され、次の同期でNotionのゴミ箱へ送られます（Notion側では復元できます）。同期までは取り消せます。</p><div id="delBtns"><button type="button" class="btn btn-danger" id="delStep1">削除する</button></div></div>';
+    $("delStep1").addEventListener("click", function(){
+      $("delBtns").innerHTML = '<p class="desc" style="color:var(--danger)"><strong>本当に削除予定にしますか？</strong></p><div style="display:flex;gap:.55rem;flex-wrap:wrap"><button type="button" class="btn btn-danger" id="delStep2">はい、削除予定にする</button><button type="button" class="btn" id="delCancel">やめる</button></div>';
+      $("delStep2").addEventListener("click", function(){
+        m._wasDirtyBeforeDelete = !!m.dirty;
+        m.pendingDelete = true; m.conflict = null;
+        saveMemos(); closeOverlays();
+      });
+      $("delCancel").addEventListener("click", function(){ openEdit(m.id); });
+    });
+  } else if (m && m.isNew){
+    dz.innerHTML = '<div class="set-section"><h3>このメモを削除</h3><p class="desc">まだNotionへ送っていないメモです。端末から完全に消えます。</p><div id="delBtns"><button type="button" class="btn btn-danger" id="delStep1">削除する</button></div></div>';
+    $("delStep1").addEventListener("click", function(){
+      $("delBtns").innerHTML = '<p class="desc" style="color:var(--danger)"><strong>本当に消しますか？（取り消せません）</strong></p><div style="display:flex;gap:.55rem;flex-wrap:wrap"><button type="button" class="btn btn-danger" id="delStep2">はい、消す</button><button type="button" class="btn" id="delCancel">やめる</button></div>';
+      $("delStep2").addEventListener("click", function(){
+        state.memos = state.memos.filter(function(x){ return x.id !== m.id; });
+        saveMemos(); closeOverlays();
+      });
+      $("delCancel").addEventListener("click", function(){ openEdit(m.id); });
+    });
+  } else dz.innerHTML = "";
+  showOverlay("editView");
+  setTimeout(function(){ (m ? $("fBody") : $("fBody")).focus(); }, 60);
+}
+function showEditMsg(t){
+  var el = $("editMsg");
+  el.textContent = t || ""; el.classList.toggle("show", !!t);
+}
+function submitEdit(ev){
+  ev.preventDefault();
+  var title = $("fTitle").value.trim();
+  var body = $("fBody").value;
+  var summary = $("fSummary").value.trim();
+  var category = $("fCategory").value || null;
+  var link = $("fLink").value.trim();
+  var pinned = $("fPinned").checked;
+  var status = $("fStatus").value;
+  if (!title && !body.trim() && !summary){
+    showEditMsg("タイトル・本文・要約のどれかは入力してください。"); return;
+  }
+  if (link && !/^https?:\/\//i.test(link)){
+    showEditMsg("リンクは https:// で始まる形で入力してください。"); return;
+  }
+  if (!title) title = provisionalTitle(body);
+  // Register any brand-new tags locally so they survive until sync.
+  formTags.forEach(function(t){ if (state.extraTags.indexOf(t) < 0) state.extraTags.push(t); });
+  if (state.editingId){
+    var m = memoById(state.editingId); if (!m){ closeOverlays(); return; }
+    m.title = title; m.body = body; m.summary = summary || null; m.category = category;
+    m.tags = formTags.slice(); m.link = link; m.pinned = pinned; m.status = status;
+    m.updatedAt = nowIso();
+    if (!m.isNew) m.dirty = true;
+    if (m.pendingDelete) m.pendingDelete = false;
+  } else {
+    if (!category) status = status === "未処理" ? "未処理" : status;
+    else if ($("fStatus").dataset.touched !== "1") status = "分類済み";
+    state.memos.unshift({
+      id: uid(), notionId: null, notionUrl: null,
+      title: title, summary: summary || null, category: category,
+      tags: formTags.slice(), body: body, pinned: pinned, status: status, link: link,
+      createdAt: nowIso(), updatedAt: nowIso(), notionUpdatedAt: null,
+      dirty: false, isNew: true, pendingDelete: false, conflict: null
+    });
+  }
+  saveMemos(); saveOptions(); closeOverlays();
+}
+
+/* ================= settings ================= */
+function nonAsciiInfo(s){
+  var bad = [];
+  for (var i=0;i<s.length;i++){ if (s.charCodeAt(i) > 127) bad.push(s[i]); }
+  return bad;
+}
+function checkSecretInput(showErr){
+  var v = $("sSecret").value;
+  var errEl = $("secretErr");
+  var bad = nonAsciiInfo(v);
+  if (bad.length){
+    if (showErr){
+      errEl.hidden = false;
+      errEl.textContent = "シークレットに半角英数字以外の文字が " + bad.length + " 文字混ざっています（例：全角文字や日本語）。Notionの画面でコピーし直して、余分な文字が付かないよう貼り直してください。このままでは送信できません。";
+    }
+    return false;
+  }
+  errEl.hidden = true;
+  return true;
+}
+function openSettings(){
+  $("sSecret").value = state.settings.secret || "";
+  $("sRemember").checked = !!state.settings.remember;
+  $("sDsId").value = state.settings.dsId || DEFAULT_DS_ID;
+  $("secretErr").hidden = true;
+  showSettingsMsg("", "");
+  showImportMsg("", "");
+  showWipeMsg("", "");
+  resetWipe();
+  showOverlay("settingsView");
+}
+function showSettingsMsg(t, kind){
+  var el = $("settingsMsg"); el.textContent = t || "";
+  el.className = "msg" + (t ? " show " + (kind === "err" ? "msg-err" : "msg-ok") : "");
+}
+function showImportMsg(t, kind){
+  var el = $("importMsg"); el.textContent = t || "";
+  el.className = "msg" + (t ? " show " + (kind === "err" ? "msg-err" : "msg-ok") : "");
+}
+function showWipeMsg(t, kind){
+  var el = $("wipeMsg"); el.textContent = t || "";
+  el.className = "msg" + (t ? " show " + (kind === "err" ? "msg-err" : "msg-ok") : "");
+}
+function saveSettingsFromForm(){
+  if (!checkSecretInput(true)) return false;
+  state.settings.secret = $("sSecret").value.trim();
+  state.settings.remember = $("sRemember").checked;
+  var ds = $("sDsId").value.trim();
+  state.settings.dsId = ds || DEFAULT_DS_ID;
+  saveSettings();
+  return true;
+}
+function resetWipe(){
+  $("wipeZone").innerHTML = '<button type="button" class="btn btn-danger" id="wipeBtn">全データを消去する</button>';
+  $("wipeBtn").addEventListener("click", function(){
+    $("wipeZone").innerHTML = '<p class="desc" style="color:var(--danger)"><strong>本当に端末内の全データを消しますか？</strong>未同期のメモは失われます。Notion側のメモは消えません。</p><div style="display:flex;gap:.55rem;flex-wrap:wrap"><button type="button" class="btn btn-danger" id="wipeYes">はい、全て消す</button><button type="button" class="btn" id="wipeNo">やめる</button></div>';
+    $("wipeYes").addEventListener("click", function(){
+      state.memos = []; state.extraTags = [];
+      state.settings = { secret:"", remember:false, dsId:DEFAULT_DS_ID, lastSyncAt:null, lastSyncNote:"" };
+      try{ localStorage.removeItem(MEMOS_KEY); localStorage.removeItem(SET_KEY); }catch(e){}
+      saveMemos(); saveSettings();
+      $("sSecret").value = ""; $("sRemember").checked = false; $("sDsId").value = DEFAULT_DS_ID;
+      showWipeMsg("端末内のデータを消去しました。", "ok");
+      resetWipe(); render();
+    });
+    $("wipeNo").addEventListener("click", resetWipe);
+  });
+}
+
+/* ================= export / import ================= */
+function download(filename, text, mime){
+  var blob = new Blob([text], {type: mime || "text/plain;charset=utf-8"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 400);
+}
+function dateStamp(){
+  var d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+function exportJson(){
+  var payload = {
+    app: "rokarumemozhang", version: 1, exportedAt: nowIso(),
+    categories: state.categories, extraTags: state.extraTags,
+    memos: sortedMemos(state.memos).map(function(m){
+      return { title: displayTitle(m), summary: m.summary, category: m.category, tags: m.tags,
+               body: m.body, pinned: m.pinned, status: m.status, link: m.link,
+               createdAt: m.createdAt, updatedAt: m.updatedAt,
+               notionId: m.notionId, notionUrl: m.notionUrl, notionUpdatedAt: m.notionUpdatedAt };
+    })
+  };
+  download("メモ帳-" + dateStamp() + ".json", JSON.stringify(payload, null, 2), "application/json");
+}
+function exportMd(){
+  var lines = ["# ローカルメモ帳 書き出し（" + dateStamp() + "）", ""];
+  sortedMemos(state.memos).forEach(function(m){
+    lines.push("## " + (m.pinned ? "📌 " : "") + displayTitle(m));
+    var meta = [];
+    if (m.category) meta.push("カテゴリ：" + m.category);
+    if (m.status) meta.push("状態：" + m.status);
+    if (m.tags && m.tags.length) meta.push("タグ：" + m.tags.map(function(t){return "#"+t;}).join(" "));
+    if (m.link) meta.push("リンク：" + m.link);
+    meta.push("更新：" + fmtFull(m.updatedAt));
+    lines.push(meta.join(" ／ "));
+    if (m.summary) lines.push("", "要約：" + m.summary);
+    lines.push("", m.body || "", "", "---", "");
+  });
+  download("メモ帳-" + dateStamp() + ".md", lines.join("\n"), "text/markdown;charset=utf-8");
+}
+var pendingImport = null;
+function handleImportFile(file){
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var data = JSON.parse(String(reader.result || ""));
+      var arr = Array.isArray(data) ? data : data.memos;
+      if (!Array.isArray(arr)) throw new Error("memos not found");
+      pendingImport = data;
+      showImportMsg("", "");
+      var zone = $("importMsg");
+      zone.className = "msg show"; zone.style.background = "var(--gold-soft)"; zone.style.color = "var(--text)";
+      zone.innerHTML = "<strong>" + arr.length + "件のメモ</strong>が入っています。取り込むと端末内のメモ（現在 " + state.memos.length + "件）は置き換わります。よろしいですか？<div style='display:flex;gap:.55rem;margin-top:.6rem;flex-wrap:wrap'><button type='button' class='btn btn-sm btn-accent' id='importYes'>取り込む</button><button type='button' class='btn btn-sm' id='importNo'>やめる</button></div>";
+      $("importYes").addEventListener("click", function(){
+        var now = nowIso();
+        state.memos = arr.map(function(x){
+          return {
+            id: uid(),
+            notionId: x.notionId || null, notionUrl: x.notionUrl || null,
+            title: x.title || "", summary: x.summary || null, category: x.category || null,
+            tags: Array.isArray(x.tags) ? x.tags.slice() : [],
+            body: x.body || "", pinned: !!x.pinned,
+            status: STATUSES.indexOf(x.status) >= 0 ? x.status : "未処理",
+            link: x.link || "",
+            createdAt: x.createdAt || now, updatedAt: x.updatedAt || now,
+            notionUpdatedAt: x.notionUpdatedAt || null,
+            dirty: !x.notionId, isNew: !x.notionId, pendingDelete: false, conflict: null
+          };
+        });
+        if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
+        if (Array.isArray(data.extraTags)) state.extraTags = data.extraTags;
+        saveMemos(); saveOptions();
+        pendingImport = null;
+        zone.style.background = ""; zone.style.color = "";
+        showImportMsg("取り込みました（" + state.memos.length + "件）。Notionと対応づいているメモは、そのまま同期できます。", "ok");
+        render();
+      });
+      $("importNo").addEventListener("click", function(){
+        pendingImport = null; zone.style.background = ""; zone.style.color = ""; showImportMsg("", "");
+      });
+    }catch(e){
+      showImportMsg("このファイルは取り込めませんでした。書き出したJSONファイルを選んでください。", "err");
+    }
+  };
+  reader.readAsText(file);
+}
+</script>
+<script>
+"use strict";
+/* ================= Notion API ================= */
+var NOTION_API = "https://api.notion.com/v1";
+var NOTION_VERSION = "2025-09-03";
+var schemaCache = null; // {categories:[{name,color}], tags:[{name,color}], rawProps}
+
+function notionHeaders(){
+  return {
+    "Authorization": "Bearer " + state.settings.secret,
+    "Notion-Version": NOTION_VERSION,
+    "Content-Type": "application/json"
+  };
+}
+function notionErrorMessage(status, bodyText){
+  var msg = "";
+  try{ var j = JSON.parse(bodyText); msg = j.message || j.code || ""; }catch(e){}
+  if (status === 401) return "認証できませんでした（401）。シークレットが正しいか、確認してください。" + (msg ? "（" + msg + "）" : "");
+  if (status === 404) return "データソースが見つかりませんでした（404）。データソースIDと、インテグレーションがそのデータベースに接続されているかを確認してください。";
+  if (status === 429) return "Notion APIの上限にかかりました（429）。少し待ってからもう一度同期してください。";
+  if (status >= 400) return "Notion APIエラー（" + status + "）" + (msg ? "：" + msg : "");
+  return "";
+}
+async function notionFetch(path, options){
+  var res;
+  try{
+    res = await fetch(NOTION_API + path, Object.assign({}, options || {}, { headers: notionHeaders() }));
+  }catch(e){
+    throw new Error("Notionに接続できませんでした（" + (e && e.message ? e.message : "ネットワークエラー") + "）。通信環境を確認してください。圏外の場合は、接続が戻ってから同期してください。");
+  }
+  var text = await res.text();
+  if (!res.ok) throw new Error(notionErrorMessage(res.status, text));
+  try{ return JSON.parse(text); }catch(e){ return {}; }
+}
+
+/* ----- property reading ----- */
+function rtPlain(rt){
+  if (!Array.isArray(rt)) return "";
+  return rt.map(function(r){ return (r.plain_text != null ? r.plain_text : (r.text && r.text.content) || ""); }).join("");
+}
+function pageToFields(p){
+  var pr = p.properties || {};
+  var title = rtPlain((pr["タイトル"] || {}).title);
+  var summary = rtPlain((pr["要約"] || {}).rich_text) || null;
+  var catObj = (pr["カテゴリ"] || {}).select;
+  var tags = ((pr["タグ"] || {}).multi_select || []).map(function(t){ return t.name; });
+  var pinned = !!(pr["ピン留め"] || {}).checkbox;
+  var stObj = (pr["状態"] || {}).status;
+  var link = (pr["リンク"] || {}).url || "";
+  return {
+    notionId: p.id, notionUrl: p.url || null,
+    title: title, summary: summary, category: catObj ? catObj.name : null,
+    tags: tags, pinned: pinned, status: stObj ? stObj.name : "未処理", link: link,
+    notionUpdatedAt: p.last_edited_time || null,
+    createdAt: p.created_time || null
+  };
+}
+
+/* ----- body: blocks <-> text ----- */
+function blockText(b){
+  var t = b.type; var o = b[t] || {};
+  var txt = rtPlain(o.rich_text);
+  switch(t){
+    case "paragraph": return txt;
+    case "heading_1": return "# " + txt;
+    case "heading_2": return "## " + txt;
+    case "heading_3": return "### " + txt;
+    case "bulleted_list_item": return "- " + txt;
+    case "numbered_list_item": return "1. " + txt;
+    case "to_do": return (o.checked ? "- [x] " : "- [ ] ") + txt;
+    case "quote": return "> " + txt;
+    case "callout": return txt;
+    case "code": return "```" + (o.language || "") + "\n" + txt + "\n```";
+    case "divider": return "---";
+    case "bookmark": return o.url || txt;
+    case "link_to_page": return txt;
+    default: return txt;
+  }
+}
+async function fetchBodyText(pageId){
+  var texts = []; var cursor = null;
+  do{
+    var q = "?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : "");
+    var data = await notionFetch("/blocks/" + pageId + "/children" + q, { method: "GET" });
+    (data.results || []).forEach(function(b){ texts.push(blockText(b)); });
+    cursor = data.has_more ? data.next_cursor : null;
+  }while(cursor);
+  // Lists read better single-spaced; everything else blank-line separated.
+  var out = [];
+  for (var i=0;i<texts.length;i++){
+    if (i > 0){
+      var prevList = /^(- |1\. |- \[)/.test(texts[i-1]);
+      var curList = /^(- |1\. |- \[)/.test(texts[i]);
+      out.push(prevList && curList ? "\n" : "\n\n");
+    }
+    out.push(texts[i]);
+  }
+  return out.join("");
+}
+function richTextOf(content){
+  var chunks = [];
+  var s = String(content || "");
+  while (s.length > 1900){ chunks.push(s.slice(0,1900)); s = s.slice(1900); }
+  chunks.push(s);
+  return chunks.map(function(c){ return { type:"text", text:{ content:c } }; });
+}
+function textToBlocks(body){
+  var lines = String(body || "").split(/\r?\n/);
+  var blocks = [];
+  var inCode = false, codeLang = "", codeBuf = [];
+  function flushCode(){
+    blocks.push({ object:"block", type:"code", code:{ rich_text: richTextOf(codeBuf.join("\n")), language: codeLang || "plain text" } });
+    codeBuf = []; inCode = false;
+  }
+  lines.forEach(function(line){
+    var fence = line.match(/^```(\S*)\s*$/);
+    if (fence){ if (inCode) flushCode(); else { inCode = true; codeLang = fence[1] || ""; } return; }
+    if (inCode){ codeBuf.push(line); return; }
+    var t = line;
+    if (!t.trim()) return;
+    var m;
+    if ((m = t.match(/^###\s+(.*)$/))) blocks.push({object:"block",type:"heading_3",heading_3:{rich_text:richTextOf(m[1])}});
+    else if ((m = t.match(/^##\s+(.*)$/))) blocks.push({object:"block",type:"heading_2",heading_2:{rich_text:richTextOf(m[1])}});
+    else if ((m = t.match(/^#\s+(.*)$/))) blocks.push({object:"block",type:"heading_1",heading_1:{rich_text:richTextOf(m[1])}});
+    else if ((m = t.match(/^---+\s*$/))) blocks.push({object:"block",type:"divider",divider:{}});
+    else if ((m = t.match(/^>\s?(.*)$/))) blocks.push({object:"block",type:"quote",quote:{rich_text:richTextOf(m[1])}});
+    else if ((m = t.match(/^- \[( |x|X)\]\s+(.*)$/))) blocks.push({object:"block",type:"to_do",to_do:{rich_text:richTextOf(m[2]),checked:m[1].toLowerCase()==="x"}});
+    else if ((m = t.match(/^[-・*]\s+(.*)$/))) blocks.push({object:"block",type:"bulleted_list_item",bulleted_list_item:{rich_text:richTextOf(m[1])}});
+    else if ((m = t.match(/^\d+[.．、]\s*(.*)$/))) blocks.push({object:"block",type:"numbered_list_item",numbered_list_item:{rich_text:richTextOf(m[1])}});
+    else blocks.push({object:"block",type:"paragraph",paragraph:{rich_text:richTextOf(t)}});
+  });
+  if (inCode) flushCode();
+  return blocks;
+}
+async function appendBlocks(pageId, blocks){
+  for (var i=0;i<blocks.length;i+=100){
+    await notionFetch("/blocks/" + pageId + "/children", {
+      method: "PATCH",
+      body: JSON.stringify({ children: blocks.slice(i, i+100) })
+    });
+  }
+}
+async function replaceBody(pageId, body){
+  var cursor = null;
+  do{
+    var q = "?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : "");
+    var data = await notionFetch("/blocks/" + pageId + "/children" + q, { method: "GET" });
+    for (var i=0;i<(data.results||[]).length;i++){
+      await notionFetch("/blocks/" + data.results[i].id, { method: "DELETE" });
+    }
+    cursor = data.has_more ? data.next_cursor : null;
+  }while(cursor);
+  var blocks = textToBlocks(body);
+  if (blocks.length) await appendBlocks(pageId, blocks);
+}
+function propertiesOf(m){
+  return {
+    "タイトル": { title: richTextOf(displayTitle(m)) },
+    "要約": { rich_text: m.summary ? richTextOf(m.summary) : [] },
+    "カテゴリ": { select: m.category ? { name: m.category } : null },
+    "タグ": { multi_select: (m.tags||[]).map(function(t){ return { name: t }; }) },
+    "ピン留め": { checkbox: !!m.pinned },
+    "状態": { status: { name: m.status || "未処理" } },
+    "リンク": { url: m.link ? m.link : null }
+  };
+}
+
+/* ----- schema ----- */
+async function fetchSchema(){
+  var ds = await notionFetch("/data_sources/" + encodeURIComponent(state.settings.dsId), { method: "GET" });
+  var pr = ds.properties || {};
+  var cats = (((pr["カテゴリ"] || {}).select || {}).options || []).map(function(o){ return { name:o.name, color:o.color }; });
+  var tags = (((pr["タグ"] || {}).multi_select || {}).options || []).map(function(o){ return { name:o.name, color:o.color }; });
+  schemaCache = { categories: cats, tags: tags };
+  return schemaCache;
+}
+async function ensureOptions(neededCats, neededTags){
+  if (!schemaCache) await fetchSchema();
+  var catNames = schemaCache.categories.map(function(o){ return o.name; });
+  var tagNames = schemaCache.tags.map(function(o){ return o.name; });
+  var newCats = neededCats.filter(function(c){ return c && catNames.indexOf(c) < 0; });
+  var newTags = neededTags.filter(function(t){ return t && tagNames.indexOf(t) < 0; });
+  if (!newCats.length && !newTags.length) return;
+  var props = {};
+  if (newCats.length){
+    props["カテゴリ"] = { select: { options: schemaCache.categories.concat(newCats.map(function(n){ return { name:n }; })) } };
+  }
+  if (newTags.length){
+    props["タグ"] = { multi_select: { options: schemaCache.tags.concat(newTags.map(function(n){ return { name:n }; })) } };
+  }
+  await notionFetch("/data_sources/" + encodeURIComponent(state.settings.dsId), {
+    method: "PATCH", body: JSON.stringify({ properties: props })
+  });
+  await fetchSchema();
+}
+
+/* ================= sync ================= */
+async function runSync(){
+  if (state.syncing) return;
+  var secret = (state.settings.secret || "").trim();
+  if (!secret){
+    state.settings.lastSyncNote = "同期するには、設定でインテグレーションのシークレットを入力してください。";
+    saveSettings(); render(); openSettings(); return;
+  }
+  var bad = nonAsciiInfo(secret);
+  if (bad.length){
+    state.settings.lastSyncNote = "シークレットに半角英数字以外の文字が " + bad.length + " 文字混ざっているため、送信を止めました。設定でコピーし直してください。";
+    saveSettings(); render(); return;
+  }
+  state.settings.secret = secret;
+  state.syncing = true; render();
+  var notes = [];
+  try{
+    /* 1) schema */
+    await fetchSchema();
+    // Adopt Notion's option lists as the known categories/tags.
+    schemaCache.categories.forEach(function(o){ if (state.categories.indexOf(o.name) < 0) state.categories.push(o.name); });
+    schemaCache.tags.forEach(function(o){ if (state.extraTags.indexOf(o.name) < 0) state.extraTags.push(o.name); });
+
+    /* 2) fetch all pages + bodies */
+    var notionList = []; var cursor = null;
+    do{
+      var payload = { page_size: 100 };
+      if (cursor) payload.start_cursor = cursor;
+      var data = await notionFetch("/data_sources/" + encodeURIComponent(state.settings.dsId) + "/query", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      (data.results || []).forEach(function(p){ if (!p.in_trash && !p.archived) notionList.push(pageToFields(p)); });
+      cursor = data.has_more ? data.next_cursor : null;
+    }while(cursor);
+    for (var i=0;i<notionList.length;i++){
+      notionList[i].body = await fetchBodyText(notionList[i].notionId);
+    }
+    var notionById = {};
+    notionList.forEach(function(n){ notionById[n.notionId] = n; });
+
+    /* 3) merge (pull) */
+    var pulledNew = 0, pulledUpdated = 0, newConflicts = 0;
+    var kept = [];
+    state.memos.forEach(function(m){
+      if (!m.notionId){ kept.push(m); return; } // local-only: push phase
+      var n = notionById[m.notionId];
+      if (!n){
+        // Gone on the Notion side.
+        if (m.pendingDelete){ return; } // delete goal already met
+        if (m.dirty || m.conflict){
+          if (!m.conflict){ m.conflict = { type:"deleted", current:null }; newConflicts++; }
+          kept.push(m); return;
+        }
+        return; // clean copy of a memo deleted in Notion: drop locally
+      }
+      if (m.pendingDelete){ kept.push(m); return; } // push phase trashes it
+      if (m.conflict){ kept.push(m); return; }      // already held; never auto-send
+      if (m.dirty){
+        if (n.notionUpdatedAt !== m.notionUpdatedAt){
+          m.conflict = { type:"changed", current: {
+            title:n.title, summary:n.summary, category:n.category, tags:n.tags.slice(),
+            body:n.body, pinned:n.pinned, status:n.status, link:n.link,
+            notionUpdatedAt:n.notionUpdatedAt } };
+          newConflicts++;
+        }
+        kept.push(m); return;
+      }
+      // Clean: take Notion's version.
+      if (n.notionUpdatedAt !== m.notionUpdatedAt){
+        m.title = n.title; m.summary = n.summary; m.category = n.category;
+        m.tags = n.tags.slice(); m.body = n.body; m.pinned = n.pinned;
+        m.status = n.status; m.link = n.link; m.notionUrl = n.notionUrl;
+        m.notionUpdatedAt = n.notionUpdatedAt; m.updatedAt = nowIso();
+        pulledUpdated++;
+      }
+      kept.push(m);
+    });
+    state.memos = kept;
+    var knownIds = {};
+    state.memos.forEach(function(m){ if (m.notionId) knownIds[m.notionId] = 1; });
+    notionList.forEach(function(n){
+      if (knownIds[n.notionId]) return;
+      state.memos.unshift({
+        id: uid(), notionId: n.notionId, notionUrl: n.notionUrl,
+        title: n.title, summary: n.summary, category: n.category, tags: n.tags.slice(),
+        body: n.body, pinned: n.pinned, status: n.status, link: n.link,
+        createdAt: n.createdAt || nowIso(), updatedAt: nowIso(),
+        notionUpdatedAt: n.notionUpdatedAt, dirty: false, isNew: false,
+        pendingDelete: false, conflict: null
+      });
+      pulledNew++;
+    });
+
+    /* 4) register new options before writing pages */
+    var needCats = [], needTags = [];
+    state.memos.forEach(function(m){
+      if (m.conflict) return;
+      if (m.isNew || m.dirty || m.pendingDelete){
+        if (m.category) needCats.push(m.category);
+        (m.tags||[]).forEach(function(t){ needTags.push(t); });
+      }
+    });
+    await ensureOptions(needCats, needTags);
+
+    /* 5) push */
+    var pushed = 0, trashed = 0, pushErrors = [];
+    var after = [];
+    for (var j=0;j<state.memos.length;j++){
+      var mm = state.memos[j];
+      if (mm.conflict){ after.push(mm); continue; }
+      try{
+        if (mm.pendingDelete && mm.notionId){
+          await notionFetch("/pages/" + mm.notionId, { method:"PATCH", body: JSON.stringify({ in_trash: true }) });
+          trashed++; continue; // drop locally
+        }
+        if (mm.isNew){
+          var blocks = textToBlocks(mm.body);
+          var created = await notionFetch("/pages", {
+            method: "POST",
+            body: JSON.stringify({
+              parent: { type: "data_source_id", data_source_id: state.settings.dsId },
+              properties: propertiesOf(mm),
+              children: blocks.slice(0, 100)
+            })
+          });
+          mm.notionId = created.id; mm.notionUrl = created.url || null;
+          mm.notionUpdatedAt = created.last_edited_time || nowIso();
+          if (blocks.length > 100) await appendBlocks(created.id, blocks.slice(100));
+          mm.isNew = false; mm.dirty = false; pushed++;
+        } else if (mm.dirty && mm.notionId){
+          var updated = await notionFetch("/pages/" + mm.notionId, {
+            method: "PATCH", body: JSON.stringify({ properties: propertiesOf(mm) })
+          });
+          await replaceBody(mm.notionId, mm.body);
+          mm.notionUpdatedAt = (updated && updated.last_edited_time) || mm.notionUpdatedAt;
+          // The body rewrite also bumps last_edited_time; re-read it so the
+          // next conflict check compares against the true base.
+          try{
+            var chk = await notionFetch("/pages/" + mm.notionId, { method: "GET" });
+            if (chk && chk.last_edited_time) mm.notionUpdatedAt = chk.last_edited_time;
+          }catch(e){}
+          mm.dirty = false; pushed++;
+        }
+      }catch(e){
+        pushErrors.push("「" + displayTitle(mm) + "」：" + (e && e.message ? e.message : "送信に失敗"));
+      }
+      after.push(mm);
+    }
+    state.memos = after;
+
+    state.settings.lastSyncAt = nowIso();
+    var summary = [];
+    summary.push("同期しました（Notion " + notionList.length + "件）");
+    if (pulledNew) summary.push("取り込み " + pulledNew + "件");
+    if (pulledUpdated) summary.push("更新 " + pulledUpdated + "件");
+    if (pushed) summary.push("送信 " + pushed + "件");
+    if (trashed) summary.push("ゴミ箱へ " + trashed + "件");
+    if (newConflicts) summary.push("競合 " + newConflicts + "件（保留中）");
+    if (pushErrors.length) summary.push("送信できなかったメモ：" + pushErrors.join(" ／ "));
+    state.settings.lastSyncNote = summary.join(" ・ ") + "。";
+    notes = summary;
+  }catch(e){
+    state.settings.lastSyncNote = "同期できませんでした：" + (e && e.message ? e.message : "不明なエラー") + " 端末内のメモはそのまま残っています。";
+  }finally{
+    state.syncing = false;
+    saveMemos(); saveOptions(); saveSettings();
+    render();
+    if (state.detailId && memoById(state.detailId)) openDetail(state.detailId);
+  }
+}
+</script>
+<script>
+"use strict";
+/* ================= wiring & init ================= */
+loadAll();
+$("simpleToggle").checked = state.simple;
+
+$("searchInput").addEventListener("input", function(){
+  state.search = this.value;
+  $("searchClear").hidden = !this.value;
+  renderList();
+});
+$("searchClear").addEventListener("click", function(){
+  $("searchInput").value = ""; state.search = ""; this.hidden = true; renderList();
+});
+$("simpleToggle").addEventListener("change", function(){
+  state.simple = this.checked;
+  try{ localStorage.setItem(SIMPLE_KEY, state.simple ? "1" : "0"); }catch(e){}
+  renderList();
+});
+$("addBtn").addEventListener("click", function(){ openEdit(null); });
+$("syncBtn").addEventListener("click", function(){ runSync(); });
+$("settingsBtn").addEventListener("click", openSettings);
+$("settingsBack").addEventListener("click", closeOverlays);
+$("detailBack").addEventListener("click", closeOverlays);
+$("detailEditBtn").addEventListener("click", function(){ if (state.detailId) openEdit(state.detailId); });
+$("editBack").addEventListener("click", closeOverlays);
+$("editCancelBtn").addEventListener("click", function(ev){ ev.preventDefault(); closeOverlays(); });
+$("editForm").addEventListener("submit", submitEdit);
+$("fStatus").addEventListener("change", function(){ this.dataset.touched = "1"; });
+
+$("fAddTagBtn").addEventListener("click", function(){
+  var v = $("fNewTag").value.trim().replace(/^#+/, "");
+  if (!v) return;
+  if (formTags.indexOf(v) < 0) formTags.push(v);
+  if (state.extraTags.indexOf(v) < 0) state.extraTags.push(v);
+  $("fNewTag").value = "";
+  renderFormTags();
+});
+$("fNewTag").addEventListener("keydown", function(ev){
+  if (ev.key === "Enter"){ ev.preventDefault(); $("fAddTagBtn").click(); }
+});
+$("fAddCategoryBtn").addEventListener("click", function(){
+  var v = $("fNewCategory").value.trim();
+  if (!v) return;
+  if (state.categories.indexOf(v) < 0){ state.categories.push(v); saveOptions(); }
+  fillCategorySelect(v);
+  $("fNewCategory").value = "";
+  renderChips();
+});
+$("fNewCategory").addEventListener("keydown", function(ev){
+  if (ev.key === "Enter"){ ev.preventDefault(); $("fAddCategoryBtn").click(); }
+});
+
+$("sSecret").addEventListener("input", function(){ checkSecretInput(true); });
+$("sSecret").addEventListener("blur", function(){ checkSecretInput(true); });
+$("sSaveBtn").addEventListener("click", function(){
+  if (saveSettingsFromForm()) showSettingsMsg("接続設定を保存しました。", "ok"); else showSettingsMsg("", "");
+  render();
+});
+$("sSyncBtn").addEventListener("click", function(){
+  if (!saveSettingsFromForm()){ showSettingsMsg("シークレットを確認してください。", "err"); return; }
+  closeOverlays(); runSync();
+});
+$("exportJsonBtn").addEventListener("click", exportJson);
+$("exportMdBtn").addEventListener("click", exportMd);
+$("importBtn").addEventListener("click", function(){ $("importFile").click(); });
+$("importFile").addEventListener("change", function(){
+  if (this.files && this.files[0]) handleImportFile(this.files[0]);
+  this.value = "";
+});
+
+document.addEventListener("keydown", function(ev){
+  if (ev.key === "Escape"){
+    if (!$("editView").hidden || !$("detailView").hidden || !$("settingsView").hidden) closeOverlays();
+  }
+});
+
+render();
+</script>
+<script>
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function (e) { /* 登録失敗時は通常ページとして動作 */ });
+  });
+}
+</script>
+</body>
+</html>
