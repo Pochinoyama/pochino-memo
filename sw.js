@@ -1,7 +1,7 @@
 // ローカルメモ帳 サービスワーカー
 // 版を上げる時は CACHE の番号を上げる（例: v1 -> v2）。プログラムだけが入れ替わり、メモのデータ（localStorage）には触らない。
-const CACHE = "local-memo-v2";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const CACHE = "local-memo-v4";
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
