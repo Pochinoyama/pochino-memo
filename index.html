@@ -9,6 +9,9 @@
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#a855c7" />
 <title>ローカルメモ帳</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
 <style>
   :root{
     color-scheme: light dark;
@@ -25,6 +28,7 @@
     --caret:#a44fc0;
     --radius:12px;
     --shadow:0 6px 20px rgba(30,42,74,.18);
+    --read-scale:1;
   }
   @media (prefers-color-scheme: dark){
     :root{
@@ -90,9 +94,11 @@
     background:var(--surface);color:var(--dim);box-shadow:inset 0 0 0 1px var(--border);
   }
   .chip[aria-pressed="true"]{background:var(--text);color:var(--bg);font-weight:700;box-shadow:none}
-  .mgmt-row{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin-top:.3rem}
-  .mgmt-btn{display:inline-flex;align-items:center;gap:.3rem;border-radius:999px;padding:.45rem .65rem;font-size:.88rem;color:var(--dim);min-height:2rem}
-  .tagpick-btn{position:relative;display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;padding:.45rem .7rem;font-size:.88rem;font-weight:600;background:var(--surface);color:var(--text);box-shadow:inset 0 0 0 1px var(--dim)}
+  .mgmt-row{display:flex;align-items:center;gap:.4rem;flex-wrap:nowrap;margin-top:.3rem}
+  .mgmt-group{display:inline-flex;align-items:stretch;flex:none;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);overflow:hidden}
+  .mgmt-btn{display:inline-flex;align-items:center;gap:.3rem;border-radius:0;padding:.45rem .55rem;font-size:.85rem;color:var(--dim);min-height:2rem;white-space:nowrap}
+  .mgmt-group .mgmt-btn + .mgmt-btn{box-shadow:inset 1px 0 0 var(--border)}
+  .tagpick-btn{position:relative;margin-left:auto;flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;padding:.45rem .7rem;font-size:.88rem;font-weight:600;background:var(--surface);color:var(--text);box-shadow:inset 0 0 0 1px var(--dim)}
   .tagpick-badge{position:absolute;right:-.4rem;top:-.4rem;display:flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 .25rem;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:800;line-height:1}
   .selected-tags{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.8rem}
   .sel-tag{display:inline-flex;max-width:100%;align-items:center;gap:.3rem;border-radius:999px;background:var(--accent);color:var(--on-accent);padding:.3rem .45rem .3rem .8rem;font-size:.88rem}
@@ -111,7 +117,22 @@
   .notice p{margin:0}
   /* ---------- memo cards ---------- */
   .cards{list-style:none;margin:1rem 0 0;padding:0;display:flex;flex-direction:column;gap:.65rem}
-  .card{position:relative;display:flex;overflow:hidden;border-radius:var(--radius);background:var(--surface);padding:0 .5rem 0 0}
+  .card{position:relative;display:flex;overflow:hidden;border-radius:var(--radius);background:var(--surface);padding:0 .5rem 0 0;touch-action:pan-y}
+  .swipe-wrap{position:relative;border-radius:var(--radius);overflow:hidden}
+  .swipe-wrap .card{height:100%}
+  .swipe-bg{position:absolute;inset:0;display:flex;align-items:center;gap:.45rem;padding:0 1.1rem;background:var(--gold);color:#fff;font-size:.9rem;font-weight:700;opacity:0;pointer-events:none}
+  .swipe-bg.right{justify-content:flex-end}
+  .swipe-bg.armed{background:var(--accent)}
+  /* ---------- menu pane ---------- */
+  .menu-list{display:flex;flex-direction:column;gap:.6rem;margin-top:1rem}
+  .menu-item{display:flex;align-items:center;gap:.6rem;width:100%;text-align:left;border-radius:var(--radius);background:var(--surface);padding:.85rem .9rem;box-shadow:inset 0 0 0 1px var(--border);min-height:0}
+  .mi-main{flex:1;min-width:0}
+  .mi-title{display:block;font-weight:700;font-size:.95rem}
+  .mi-desc{display:block;font-size:.8rem;color:var(--dim);margin-top:.15rem;line-height:1.5}
+  .mi-chev{flex:none;color:var(--dim);font-size:1.3rem;line-height:1}
+  .fs-seg{display:flex;flex:none;border-radius:999px;background:var(--surface-alt);padding:.15rem}
+  .fs-seg button{border-radius:999px;padding:.3rem .8rem;font-size:.85rem;color:var(--dim);min-height:0}
+  .fs-seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:700}
   .card.simple{padding-bottom:.5rem}
   .card.normal{padding-bottom:.9rem}
   .card.dragging{opacity:.6}
@@ -130,13 +151,13 @@
   .title-btn{display:block;width:100%;text-align:left;padding-top:.9rem;min-height:0}
   .simple .title-btn{padding-top:.65rem}
   .title-row{display:flex;align-items:flex-start;gap:.5rem}
-  .card-title{flex:1;min-width:0;font-weight:700;font-size:1rem;line-height:1.4;word-break:break-word}
+  .card-title{flex:1;min-width:0;font-weight:700;font-size:calc(1rem * var(--read-scale));line-height:1.4;word-break:break-word}
   .simple .card-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pin-ic{flex:none;margin-top:.2rem;color:var(--gold)}
   .sub-row{display:flex;align-items:stretch;gap:.25rem}
   .sub-col{flex:1;min-width:0}
   .preview-btn{display:block;width:100%;text-align:left;margin-top:.25rem;min-height:0}
-  .preview{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;font-size:.88rem;line-height:1.6;color:var(--dim);word-break:break-word}
+  .preview{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;font-size:calc(.88rem * var(--read-scale));line-height:1.6;color:var(--dim);word-break:break-word}
   .preview.c2{-webkit-line-clamp:2}.preview.c1{-webkit-line-clamp:1}
   .meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.55rem;font-size:.75rem}
   .pill{display:inline-flex;align-items:center;gap:.3rem;border-radius:999px;padding:.15rem .55rem;font-size:.75rem;line-height:1.5;background:var(--surface-alt);color:var(--text)}
@@ -153,7 +174,7 @@
   .tags-row{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}
   .tag-chip{border-radius:999px;background:var(--surface-alt);padding:.3rem .65rem;font-size:.75rem;color:var(--dim);min-height:0}
   .expand-win{margin-top:.8rem;max-height:260px;overflow-y:auto;border-radius:var(--radius);background:var(--surface-alt);padding:.65rem .8rem}
-  .expand-win p{margin:0;white-space:pre-wrap;font-size:.88rem;line-height:1.65;word-break:break-word}
+  .expand-win p{margin:0;white-space:pre-wrap;font-size:calc(.88rem * var(--read-scale));line-height:1.65;word-break:break-word}
   .collapse-row{display:flex;justify-content:flex-end;padding-top:.5rem}
   .collapse-btn{display:inline-flex;align-items:center;gap:.25rem;width:101px;height:28px;justify-content:center;border-radius:999px;background:var(--surface-alt);padding:0;font-size:.75rem;color:var(--dim);min-height:0}
   .empty{padding:2.8rem 1rem;text-align:center;color:var(--dim);font-size:.92rem;line-height:1.8}
@@ -179,7 +200,7 @@
   .panel p{margin:0}
   .ed-title{
     width:100%;border:none;border-bottom:1px solid transparent;background:transparent;resize:none;overflow-y:auto;
-    font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;font-size:1.5rem;font-weight:700;line-height:1.4;
+    font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;font-size:calc(1.5rem * var(--read-scale));font-weight:700;line-height:1.4;
     padding:.8rem 0 .3rem;outline:none;
   }
   .ed-title:focus{border-bottom-color:var(--accent)}
@@ -190,7 +211,7 @@
   .pill-select{border:none;border-radius:999px;background:var(--surface-alt);padding:.45rem .8rem;font-size:.88rem;min-height:2.25rem;outline:none;max-width:100%}
   .checkline{display:inline-flex;align-items:center;gap:.5rem;font-size:.88rem;min-height:2.25rem;cursor:pointer}
   .checkline input{width:1.25rem;height:1.25rem;accent-color:var(--accent)}
-  .ed-summary{width:100%;border:none;border-bottom:1px solid transparent;background:transparent;resize:none;overflow-y:auto;font-size:.88rem;line-height:1.6;padding:0 0 .25rem;outline:none}
+  .ed-summary{width:100%;border:none;border-bottom:1px solid transparent;background:transparent;resize:none;overflow-y:auto;font-size:calc(.88rem * var(--read-scale));line-height:1.6;padding:0 0 .25rem;outline:none}
   .ed-summary:focus{border-bottom-color:var(--accent)}
   .ed-summary::placeholder{color:var(--dim)}
   .ed-link{width:100%;border:none;border-bottom:1px solid transparent;background:transparent;font-size:.88rem;padding:.2rem 0 .3rem;outline:none}
@@ -201,7 +222,7 @@
   .pick-open{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.3rem .65rem;font-size:.75rem;font-weight:600;box-shadow:inset 0 0 0 1px var(--border);min-height:0}
   .ed-body{
     width:100%;border:none;background:transparent;resize:none;overflow-y:auto;-webkit-overflow-scrolling:touch;outline:none;
-    font-size:17px;line-height:1.9;letter-spacing:.01em;caret-color:var(--caret);
+    font-size:calc(17px * var(--read-scale));line-height:1.9;letter-spacing:.01em;caret-color:var(--caret);
     padding:22px 2px 18vh;min-height:40vh;
   }
   .ed-body:focus,.ed-body:focus-visible{outline:none !important;box-shadow:none !important}
@@ -286,8 +307,8 @@
   @media (min-width:640px){.compare{grid-template-columns:1fr 1fr}}
   .compare-box{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:.8rem .9rem}
   .compare-box h4{margin:0 0 .45rem;font-size:.88rem}
-  .compare-box .cb-body{font-size:.88rem;line-height:1.65;white-space:pre-wrap;word-break:break-word;max-height:16rem;overflow-y:auto;color:var(--dim)}
-  .compare-box .cb-title{font-weight:800;font-size:.95rem;margin-bottom:.3rem;word-break:break-word}
+  .compare-box .cb-body{font-size:calc(.88rem * var(--read-scale));line-height:1.65;white-space:pre-wrap;word-break:break-word;max-height:16rem;overflow-y:auto;color:var(--dim)}
+  .compare-box .cb-title{font-weight:800;font-size:calc(.95rem * var(--read-scale));margin-bottom:.3rem;word-break:break-word}
   .spin{display:inline-block;animation:sp 1s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.spin{animation:none}}
@@ -309,7 +330,7 @@
     <div class="tablist" role="tablist" aria-label="表示切り替え">
       <button type="button" role="tab" data-view="memos" aria-selected="true">メモ</button>
       <button type="button" role="tab" data-view="tags" aria-selected="false">タグ</button>
-      <button type="button" role="tab" data-view="history" aria-selected="false">履歴</button>
+      <button type="button" role="tab" data-view="menu" aria-selected="false">メニュー</button>
     </div>
     <button type="button" class="simple-btn" id="simpleToggle" aria-pressed="false">≡ シンプル</button>
   </div>
@@ -326,6 +347,7 @@
   </div>
 
   <div id="tagsPane" hidden></div>
+  <div id="menuPane" hidden></div>
   <div id="historyPane" hidden></div>
 </div>
 
@@ -409,6 +431,10 @@ var MEMOS_KEY = "rokaru-memos-v1";
 var OPTS_KEY  = "rokaru-options-v1";
 var SET_KEY   = "rokaru-settings-v1";
 var SIMPLE_KEY= "rokaru-simple-view";
+var FONT_KEY  = "rokaru-font-size";
+var FILTER_KEY= "rokaru-filter-v1";
+var SHEET_H_KEY = "rokaru-sheet-h";
+var FONT_SCALES = { small: 0.9, normal: 1, large: 1.125 };
 var DRAFTS_KEY= "rokaru-drafts-v2";
 var SNAP_KEY  = "rokaru-snapshots-v1";
 var DEFAULT_DS_ID = "43cd936d-28a6-8126-8e34-000b4baf2d73";
@@ -521,6 +547,8 @@ var state = {
   category: null,
   selectedTags: [],
   simple: false,
+  fontSize: "normal",
+  sheetH: null,
   view: "memos",
   detailId: null,
   syncing: false,
@@ -540,6 +568,14 @@ function saveSettings(){
 }
 function saveDrafts(){ try{ localStorage.setItem(DRAFTS_KEY, JSON.stringify(state.drafts)); }catch(e){} }
 function saveSnapshots(){ try{ localStorage.setItem(SNAP_KEY, JSON.stringify(state.snapshots)); }catch(e){} }
+function saveFilter(){
+  try{ localStorage.setItem(FILTER_KEY, JSON.stringify({ search: state.search, category: state.category, tags: state.selectedTags, tagMode: state.prefs.tagMode })); }catch(e){}
+}
+function saveSheetH(){
+  try{
+    if (state.sheetH != null) localStorage.setItem(SHEET_H_KEY, String(state.sheetH));
+  }catch(e){}
+}
 function loadAll(){
   try{
     var m = JSON.parse(localStorage.getItem(MEMOS_KEY) || "[]");
@@ -567,6 +603,26 @@ function loadAll(){
     }
   }catch(e){}
   try{ state.simple = localStorage.getItem(SIMPLE_KEY) === "1"; }catch(e){}
+  try{
+    var fs = localStorage.getItem(FONT_KEY);
+    if (fs && FONT_SCALES[fs] != null) state.fontSize = fs;
+  }catch(e){}
+  try{
+    var sh = parseFloat(localStorage.getItem(SHEET_H_KEY) || "");
+    if (!isNaN(sh)) state.sheetH = Math.max(24, Math.min(85, sh));
+  }catch(e){}
+  try{
+    var fl = JSON.parse(localStorage.getItem(FILTER_KEY) || "null");
+    if (fl){
+      if (typeof fl.search === "string") state.search = fl.search;
+      if (fl.category && state.categories.indexOf(fl.category) >= 0) state.category = fl.category;
+      if (Array.isArray(fl.tags)){
+        var validTags = allTagNames();
+        state.selectedTags = fl.tags.filter(function(t){ return validTags.indexOf(t) >= 0; });
+      }
+      if (fl.tagMode === "or" || fl.tagMode === "and") state.prefs.tagMode = fl.tagMode;
+    }
+  }catch(e){}
   try{
     var d = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "null");
     if (d && typeof d === "object") state.drafts = d;
@@ -695,8 +751,19 @@ var ui = {
   sheetQ: "", sheetH: 38, sheetHTouched: false,
   tagConfirm: null, tagAddError: "",
   snapConfirm: null, snapNotice: "",
-  drag: null, catDrag: null
+  drag: null, catDrag: null,
+  sheetHInit: false,
+  swipeAt: 0
 };
+function togglePin(m){
+  m.pinned = !m.pinned;
+  if (!m.isNew) m.dirty = true;
+  saveMemos();
+  render();
+}
+function swipeGuard(){
+  return ui.swipeAt && (Date.now() - ui.swipeAt < 400);
+}
 
 function syncStatusText(){
   var el = $("syncStatus");
@@ -771,11 +838,11 @@ function renderFilter(){
     html += '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (state.category===c) + '">' + catEmoji(c) + " " + esc(c) + "</button>";
   });
   html += "</div>";
-  html += '<div class="mgmt-row">';
+  html += '<div class="mgmt-row"><span class="mgmt-group">';
   if (state.categories.length > 1){
     html += '<button type="button" class="mgmt-btn" id="catReorderBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>並び替え</button>';
   }
-  html += '<button type="button" class="mgmt-btn" id="catAddBtn" aria-expanded="' + ui.catAddOpen + '">＋ カテゴリを追加</button>';
+  html += '<button type="button" class="mgmt-btn" id="catAddBtn" aria-expanded="' + ui.catAddOpen + '">＋ カテゴリを追加</button></span>';
   html += '<button type="button" class="tagpick-btn" id="tagSheetBtn" aria-haspopup="dialog" aria-expanded="' + state.tagSheetOpen + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/></svg>タグを選ぶ'
     + (state.selectedTags.length ? '<span class="tagpick-badge">' + state.selectedTags.length + "</span>" : "") + "</button>";
   html += "</div>";
@@ -954,6 +1021,7 @@ function wireCatReorder(area){
 
 /* ----- memo cards ----- */
 function renderCards(){
+  saveFilter();
   var box = $("memoList");
   var list = filteredMemos();
   if (state.memos.length === 0){
@@ -971,7 +1039,8 @@ function renderCards(){
     var sepSolid = m.pinned && list[i+1] && !list[i+1].pinned;
     var hasSummary = !!m.summary;
     var preview = hasSummary ? m.summary : firstLinePreview(m.body);
-    html += '<li class="card ' + (simple ? "simple" : "normal") + (m.pendingDelete ? " is-delete" : "") + '" data-mid="' + esc(m.id) + '">'
+    html += '<li class="swipe-wrap"><div class="swipe-bg" aria-hidden="true">' + PIN_SVG + "<span>" + (m.pinned ? "ピンを外す" : "ピン留め") + "</span></div>"
+      + '<div class="card ' + (simple ? "simple" : "normal") + (m.pendingDelete ? " is-delete" : "") + '" data-mid="' + esc(m.id) + '">'
       + '<span class="band ' + (simple ? "simple" : "normal") + '" aria-hidden="true"></span>'
       + '<span class="sep" aria-hidden="true" style="background:' + (sepSolid ? "var(--line-solid)" : "var(--fade-line)") + '"></span>'
       + '<button type="button" class="grip" data-grip="' + esc(m.id) + '" aria-label="メモ「' + esc(title) + '」を並び替える（ドラッグ、または上下キー）">' + GRIP_SVG + "</button>"
@@ -1006,21 +1075,23 @@ function renderCards(){
       html += '<div class="expand-win"><p>' + esc(m.body) + "</p></div>"
         + '<div class="collapse-row"><button type="button" class="collapse-btn" data-expand="' + esc(m.id) + '">' + CHEV_UP + "折りたたむ</button></div>";
     }
-    html += "</div></li>";
+    html += "</div></div></li>";
   });
   html += "</ul>";
   box.innerHTML = html;
 
   var opens = box.querySelectorAll("[data-open]");
-  for (var o=0;o<opens.length;o++) opens[o].addEventListener("click", function(){ openDetail(this.getAttribute("data-open")); });
+  for (var o=0;o<opens.length;o++) opens[o].addEventListener("click", function(){ if (swipeGuard()) return; openDetail(this.getAttribute("data-open")); });
   var exps = box.querySelectorAll("[data-expand]");
   for (var x=0;x<exps.length;x++) exps[x].addEventListener("click", function(){
+    if (swipeGuard()) return;
     var id = this.getAttribute("data-expand");
     ui.expanded[id] = !ui.expanded[id];
     renderCards();
   });
   var picks = box.querySelectorAll("[data-picktag]");
   for (var p=0;p<picks.length;p++) picks[p].addEventListener("click", function(){
+    if (swipeGuard()) return;
     state.selectedTags = [this.getAttribute("data-picktag")];
     render(); refreshSheet(); window.scrollTo(0,0);
   });
@@ -1066,6 +1137,57 @@ function renderCards(){
       });
     })(grips[g]);
   }
+  /* Trial: horizontal swipe on a card toggles its pin (touch only).
+     A swipe counts only when the horizontal travel clearly dominates
+     the vertical (so vertical scrolling and the grip drag are never
+     hijacked), and it commits past 72px, with the destination shown
+     behind the card while dragging. */
+  var swipeCards = box.querySelectorAll(".card[data-mid]");
+  for (var sc=0;sc<swipeCards.length;sc++){
+    (function(card){
+      var id = card.getAttribute("data-mid");
+      var wrap = card.parentElement;
+      var bg = wrap ? wrap.querySelector(".swipe-bg") : null;
+      var sw = null;
+      card.addEventListener("pointerdown", function(ev){
+        if (ev.pointerType !== "touch") return;
+        if (ev.target && ev.target.closest && ev.target.closest(".grip")) return;
+        sw = { x: ev.clientX, y: ev.clientY, dx: 0, locked: false, dead: false };
+      });
+      card.addEventListener("pointermove", function(ev){
+        if (!sw || sw.dead) return;
+        var dx = ev.clientX - sw.x, dy = ev.clientY - sw.y;
+        if (!sw.locked){
+          if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)){ sw.dead = true; return; }
+          if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) sw.locked = true;
+          else return;
+        }
+        sw.dx = Math.max(-120, Math.min(120, dx));
+        card.style.transform = "translateX(" + sw.dx + "px)";
+        if (bg){
+          bg.style.opacity = String(Math.min(1, Math.abs(sw.dx) / 72));
+          bg.classList.toggle("right", sw.dx < 0);
+          bg.classList.toggle("armed", Math.abs(sw.dx) >= 72);
+        }
+      });
+      function swEnd(commit){
+        if (!sw) return;
+        var wasLocked = sw.locked, dx = sw.dx;
+        sw = null;
+        card.style.transform = "";
+        if (bg){ bg.style.opacity = "0"; bg.classList.remove("armed"); }
+        if (!wasLocked) return;
+        ui.swipeAt = Date.now();
+        if (commit && Math.abs(dx) >= 72){
+          var m = memoById(id);
+          if (m){ togglePin(m); return; }
+        }
+        renderCards();
+      }
+      card.addEventListener("pointerup", function(){ swEnd(true); });
+      card.addEventListener("pointercancel", function(){ swEnd(false); });
+    })(swipeCards[sc]);
+  }
 }
 
 /* ----- tag filter bottom sheet ----- */
@@ -1103,7 +1225,11 @@ function wireSheetChips(root){
 function renderSheet(){
   var root = $("sheetRoot");
   if (!state.tagSheetOpen){ root.innerHTML = ""; return; }
-  if (!ui.sheetHTouched) ui.sheetH = window.innerWidth < 640 ? 46 : 38;
+  if (!ui.sheetHInit){
+    ui.sheetHInit = true;
+    ui.sheetH = state.sheetH != null ? state.sheetH : (window.innerWidth < 640 ? 46 : 38);
+    if (state.sheetH != null) ui.sheetHTouched = true;
+  }
   root.innerHTML =
     '<div class="sheet-wrap"><div class="sheet" role="dialog" aria-label="タグで絞り込む" style="height:' + ui.sheetH + 'dvh">'
     + '<div class="sheet-grip" id="sheetGrip" role="slider" aria-label="パネルの高さを調整" aria-valuemin="24" aria-valuemax="85" aria-valuenow="' + Math.round(ui.sheetH) + '" tabindex="0"><span></span></div>'
@@ -1145,12 +1271,15 @@ function renderSheet(){
     if (sheet) sheet.style.height = ui.sheetH + "dvh";
     grip.setAttribute("aria-valuenow", String(Math.round(ui.sheetH)));
   });
-  var hend = function(){ hd = null; };
+  var hend = function(){
+    if (hd){ state.sheetH = ui.sheetH; saveSheetH(); }
+    hd = null;
+  };
   grip.addEventListener("pointerup", hend);
   grip.addEventListener("pointercancel", hend);
   grip.addEventListener("keydown", function(ev){
-    if (ev.key === "ArrowUp"){ ev.preventDefault(); ui.sheetHTouched = true; ui.sheetH = Math.min(85, ui.sheetH + 4); renderSheet(); $("sheetGrip").focus(); }
-    else if (ev.key === "ArrowDown"){ ev.preventDefault(); ui.sheetHTouched = true; ui.sheetH = Math.max(24, ui.sheetH - 4); renderSheet(); $("sheetGrip").focus(); }
+    if (ev.key === "ArrowUp"){ ev.preventDefault(); ui.sheetHTouched = true; ui.sheetH = Math.min(85, ui.sheetH + 4); state.sheetH = ui.sheetH; saveSheetH(); renderSheet(); $("sheetGrip").focus(); }
+    else if (ev.key === "ArrowDown"){ ev.preventDefault(); ui.sheetHTouched = true; ui.sheetH = Math.max(24, ui.sheetH - 4); state.sheetH = ui.sheetH; saveSheetH(); renderSheet(); $("sheetGrip").focus(); }
   });
 }
 function refreshSheet(){
@@ -1240,10 +1369,35 @@ function submitTagAdd(){
   saveOptions(); ui.tagAddError = ""; render();
 }
 
+/* ----- menu pane ----- */
+function renderMenuPane(){
+  var pane = $("menuPane");
+  var fsBtn = function(v, label){
+    return '<button type="button" data-fs="' + v + '" aria-pressed="' + (state.fontSize === v) + '">' + label + "</button>";
+  };
+  pane.innerHTML =
+    '<div class="menu-list">'
+    + '<button type="button" class="menu-item" id="menuHistoryBtn"><span class="mi-main"><span class="mi-title">履歴</span>'
+    + '<span class="mi-desc">同期前の端末内バックアップ（スナップショット）の一覧・復元・「残す」の管理</span></span>'
+    + '<span class="mi-chev" aria-hidden="true">›</span></button>'
+    + '<div class="menu-item"><span class="mi-main"><span class="mi-title">文字サイズ</span>'
+    + '<span class="mi-desc">読む文字（タイトル・要約・本文）だけの大きさです。ボタンやチップの文字は変わりません</span></span>'
+    + '<span class="fs-seg" role="group" aria-label="文字サイズ">' + fsBtn("small","小") + fsBtn("normal","標準") + fsBtn("large","大") + "</span></div>"
+    + "</div>";
+  $("menuHistoryBtn").addEventListener("click", function(){ state.view = "history"; render(); });
+  var fs = pane.querySelectorAll("[data-fs]");
+  for (var i=0;i<fs.length;i++) fs[i].addEventListener("click", function(){
+    state.fontSize = this.getAttribute("data-fs");
+    try{ localStorage.setItem(FONT_KEY, state.fontSize); }catch(e){}
+    render();
+  });
+}
+
 /* ----- history pane ----- */
 function renderHistoryPane(){
   var pane = $("historyPane");
-  var html = '<p class="form-note" style="margin-top:1rem">同期で内容が変わる時に、置き換える前の内容をこの端末内に保存しています（変わらない同期では保存しません）。残るのは新しい順に20件までで、それより古いものは自動で消えます。「残す」を付けたスナップショットは自動削除の対象外です。復元はこの端末内の表示だけが対象で、Notion側は変わりません（次に同期するとNotionの内容で読み直されます）。復元する前の現在の内容も、新しいスナップショットとして残ります。</p>';
+  var html = '<div style="display:flex;align-items:center;gap:.6rem;margin-top:1rem"><button type="button" class="btn btn-sm" id="histBackBtn">‹ メニュー</button><h2 class="font-display" style="font-size:1.1rem;margin:0">履歴</h2></div>'
+    + '<p class="form-note" style="margin-top:.7rem">同期で内容が変わる時に、置き換える前の内容をこの端末内に保存しています（変わらない同期では保存しません）。残るのは新しい順に20件までで、それより古いものは自動で消えます。「残す」を付けたスナップショットは自動削除の対象外です。復元はこの端末内の表示だけが対象で、Notion側は変わりません（次に同期するとNotionの内容で読み直されます）。復元する前の現在の内容も、新しいスナップショットとして残ります。</p>';
   if (ui.snapNotice) html += '<p role="status" style="color:var(--accent);font-size:.9rem;margin:.7rem 0 0">' + esc(ui.snapNotice) + "</p>";
   if (!state.snapshots.length){
     html += '<div class="empty">スナップショットはまだありません。<br>同期で内容が変わると、置き換え前の内容がここに残ります。</div>';
@@ -1264,6 +1418,7 @@ function renderHistoryPane(){
     html += "</ul>";
   }
   pane.innerHTML = html;
+  $("histBackBtn").addEventListener("click", function(){ state.view = "menu"; render(); });
   var keeps = pane.querySelectorAll("[data-snapkeep]");
   for (var i=0;i<keeps.length;i++) keeps[i].addEventListener("click", function(){
     var id = this.getAttribute("data-snapkeep");
@@ -1298,16 +1453,26 @@ function renderHistoryPane(){
 }
 
 /* ----- master render ----- */
+function applyFontSize(){
+  document.documentElement.style.setProperty("--read-scale", String(FONT_SCALES[state.fontSize] || 1));
+}
 function render(){
+  applyFontSize();
+  saveFilter();
   syncStatusText(); renderBanner();
   var tabs = document.querySelectorAll(".tablist [data-view]");
-  for (var i=0;i<tabs.length;i++) tabs[i].setAttribute("aria-selected", String(tabs[i].getAttribute("data-view") === state.view));
+  for (var i=0;i<tabs.length;i++){
+    var tv = tabs[i].getAttribute("data-view");
+    tabs[i].setAttribute("aria-selected", String(tv === state.view || (tv === "menu" && state.view === "history")));
+  }
   $("simpleToggle").setAttribute("aria-pressed", String(state.simple));
   $("memosPane").hidden = state.view !== "memos";
   $("tagsPane").hidden = state.view !== "tags";
+  $("menuPane").hidden = state.view !== "menu";
   $("historyPane").hidden = state.view !== "history";
   if (state.view === "memos"){ renderFilter(); renderCards(); }
   else if (state.view === "tags"){ renderTagsPane(); }
+  else if (state.view === "menu"){ renderMenuPane(); }
   else { renderHistoryPane(); }
 }
 </script>
@@ -1973,7 +2138,10 @@ function resetWipe(){
       state.memos = []; state.extraTags = []; state.drafts = {}; state.snapshots = [];
       state.prefs = { manualOrder: [], categoryOrder: state.categories.slice(), pinnedTags: [], tagMode: "and" };
       state.settings = { secret:"", remember:false, dsId:DEFAULT_DS_ID, lastSyncAt:null, lastSyncNote:"" };
-      try{ localStorage.removeItem(MEMOS_KEY); localStorage.removeItem(SET_KEY); localStorage.removeItem(DRAFTS_KEY); localStorage.removeItem(SNAP_KEY); }catch(e){}
+      state.search = ""; state.category = null; state.selectedTags = [];
+      state.fontSize = "normal"; state.sheetH = null;
+      $("searchInput").value = ""; $("searchClear").hidden = true;
+      try{ localStorage.removeItem(MEMOS_KEY); localStorage.removeItem(SET_KEY); localStorage.removeItem(DRAFTS_KEY); localStorage.removeItem(SNAP_KEY); localStorage.removeItem(FILTER_KEY); localStorage.removeItem(FONT_KEY); localStorage.removeItem(SHEET_H_KEY); }catch(e){}
       saveMemos(); saveSettings(); saveOptions(); saveDrafts(); saveSnapshots();
       $("sSecret").value = ""; $("sRemember").checked = false; $("sDsId").value = DEFAULT_DS_ID;
       showWipeMsg("端末内のデータを消去しました。", "ok");
@@ -2430,6 +2598,10 @@ async function runSync(){
 /* ================= wiring & init ================= */
 loadAll();
 
+/* Restore the remembered filter into the search box itself. */
+$("searchInput").value = state.search;
+$("searchClear").hidden = !state.search;
+
 $("searchInput").addEventListener("input", function(){
   state.search = this.value;
   $("searchClear").hidden = !this.value;
@@ -2457,6 +2629,32 @@ $("settingsBtn").addEventListener("click", openSettings);
 $("settingsBack").addEventListener("click", closeOverlays);
 $("detailSaveBtn").addEventListener("click", function(){ saveDetail(); });
 $("detailBackBtn").addEventListener("click", function(){ flushDetailDraft(); closeOverlays(); });
+
+/* Detail only, touch only: a swipe starting at the very left edge
+   and moving clearly right goes back to the list (same path as the
+   back button, so the draft is flushed first). */
+(function(){
+  var dv = $("detailView");
+  var es = null;
+  dv.addEventListener("touchstart", function(ev){
+    es = null;
+    if (!ev.touches || ev.touches.length !== 1) return;
+    var t = ev.touches[0];
+    if (t.clientX <= 24) es = { x: t.clientX, y: t.clientY, done: false };
+  }, { passive: true });
+  dv.addEventListener("touchmove", function(ev){
+    if (!es || es.done || !ev.touches || !ev.touches.length) return;
+    var t = ev.touches[0];
+    var dx = t.clientX - es.x, dy = t.clientY - es.y;
+    if (dx > 64 && Math.abs(dy) < dx * 0.6){
+      es.done = true;
+      flushDetailDraft();
+      closeOverlays();
+    }
+  }, { passive: true });
+  dv.addEventListener("touchend", function(){ es = null; }, { passive: true });
+  dv.addEventListener("touchcancel", function(){ es = null; }, { passive: true });
+})();
 
 $("sSecret").addEventListener("input", function(){ checkSecretInput(true); });
 $("sSecret").addEventListener("blur", function(){ checkSecretInput(true); });
