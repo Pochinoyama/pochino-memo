@@ -1494,6 +1494,14 @@ function closeOverlays(){
   closePicker();
   render();
 }
+function scrollHostOf(el){
+  var n = el ? el.parentElement : null;
+  while (n && n !== document.body){
+    if (n.classList && n.classList.contains("overlay")) return n;
+    n = n.parentElement;
+  }
+  return null;
+}
 function autogrow(el){
   if (!el) return;
   /* While the element sits inside a hidden (display:none) overlay,
@@ -1501,8 +1509,27 @@ function autogrow(el){
      the title clips away and the body becomes a fixed, unscrollable
      window. Never bake in a height measured while invisible. */
   if (!el.getClientRects().length) return;
+  /* The re-measure below sets height:"auto", which momentarily
+     collapses the textarea (above all the tall body field). For that
+     instant the page is much shorter, so the overlay's scroll
+     position gets clamped to the shrunken page; when the real height
+     is restored the caret line ends up a little lower than before.
+     Repeated on every keystroke, that clamp is why the line being
+     typed kept drifting down the screen after the browser had
+     centred it on focus. Save the scroll position before measuring
+     and put it back afterwards, in the same synchronous pass (so
+     nothing paints in the collapsed state). This only cancels the
+     unintended shift: the caret itself still advances naturally as
+     lines are added, and the browser's own caret-into-view scrolling
+     after an edit is untouched. Applies to every autogrow field
+     (title, summary, body), since all share this function. */
+  var host = scrollHostOf(el);
+  var savedTop = host ? host.scrollTop : null;
+  var savedWinY = window.scrollY || window.pageYOffset || 0;
   el.style.height = "auto";
   if (el.scrollHeight > 0) el.style.height = el.scrollHeight + "px";
+  if (host && savedTop != null && host.scrollTop !== savedTop) host.scrollTop = savedTop;
+  if ((window.scrollY || window.pageYOffset || 0) !== savedWinY) window.scrollTo(0, savedWinY);
 }
 function regrowDetailFields(id){
   ["edTitle","edSummary","edBody"].forEach(function(fid){ autogrow($(fid)); });
