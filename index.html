@@ -539,6 +539,11 @@ var state = {
   memos: [],
   categories: DEFAULT_CATEGORIES.slice(),
   extraTags: [],
+  deniedTags: [],
+  deniedStatus: "",
+  deniedError: "",
+  pendingTagDeletions: [],
+  pendingDeniedRemovals: [],
   prefs: { manualOrder: [], categoryOrder: [], pinnedTags: [], tagMode: "and" },
   settings: { secret:"", remember:false, dsId:DEFAULT_DS_ID, lastSyncAt:null, lastSyncNote:"" },
   drafts: {},
@@ -557,7 +562,7 @@ var state = {
 
 function saveMemos(){ try{ localStorage.setItem(MEMOS_KEY, JSON.stringify(state.memos)); }catch(e){} }
 function saveOptions(){
-  try{ localStorage.setItem(OPTS_KEY, JSON.stringify({categories:state.categories, extraTags:state.extraTags, prefs:state.prefs})); }catch(e){}
+  try{ localStorage.setItem(OPTS_KEY, JSON.stringify({categories:state.categories, extraTags:state.extraTags, deniedTags:state.deniedTags, pendingTagDeletions:state.pendingTagDeletions, pendingDeniedRemovals:state.pendingDeniedRemovals, prefs:state.prefs})); }catch(e){}
 }
 function saveSettings(){
   try{
@@ -585,6 +590,9 @@ function loadAll(){
     var o = JSON.parse(localStorage.getItem(OPTS_KEY) || "null");
     if (o && Array.isArray(o.categories) && o.categories.length) state.categories = o.categories;
     if (o && Array.isArray(o.extraTags)) state.extraTags = o.extraTags;
+    if (o && Array.isArray(o.deniedTags)) state.deniedTags = o.deniedTags;
+    if (o && Array.isArray(o.pendingTagDeletions)) state.pendingTagDeletions = o.pendingTagDeletions;
+    if (o && Array.isArray(o.pendingDeniedRemovals)) state.pendingDeniedRemovals = o.pendingDeniedRemovals;
     if (o && o.prefs){
       if (Array.isArray(o.prefs.manualOrder)) state.prefs.manualOrder = o.prefs.manualOrder;
       if (Array.isArray(o.prefs.categoryOrder)) state.prefs.categoryOrder = o.prefs.categoryOrder;
@@ -655,6 +663,26 @@ function allTagNames(){
 }
 function tagCount(name){
   var n=0; state.memos.forEach(function(m){ if((m.tags||[]).indexOf(name)>=0) n++; }); return n;
+}
+/* ----- 「作らないタグ」(denylist), shared via a Notion page -----
+   The list itself lives on a standalone Notion page titled
+   「作らないタグ」 (one tag name per bullet). state.deniedTags is
+   this device's cache of it; the pending queues hold changes made
+   while offline / without a secret, applied at the next sync. */
+function isDeniedTag(name){ return state.deniedTags.indexOf(name) >= 0; }
+function addDeniedLocal(name){
+  if (!isDeniedTag(name)) state.deniedTags.push(name);
+  state.pendingDeniedRemovals = state.pendingDeniedRemovals.filter(function(x){ return x !== name; });
+}
+function removeDeniedLocal(name){
+  state.deniedTags = state.deniedTags.filter(function(x){ return x !== name; });
+}
+/* A tag the user explicitly (re)creates by hand leaves the list. */
+function reviveTag(name){
+  if (!isDeniedTag(name)) return;
+  removeDeniedLocal(name);
+  if (state.pendingDeniedRemovals.indexOf(name) < 0) state.pendingDeniedRemovals.push(name);
+  saveOptions();
 }
 function tagOptionsSorted(){
   var pinned = {};
@@ -749,7 +777,7 @@ var ui = {
   catAddOpen: false, catAddError: "",
   catReorder: false, catDraft: [], catConfirm: null,
   sheetQ: "", sheetH: 38, sheetHTouched: false,
-  tagConfirm: null, tagAddError: "",
+  tagConfirm: null, tagAddError: "", tagNotice: "", tagBusy: false, deniedBusy: false,
   snapConfirm: null, snapNotice: "",
   drag: null, catDrag: null,
   sheetHInit: false,
@@ -920,23 +948,25 @@ function catReorderHtml(){
       + '<button type="button" class="mini-btn mini-plain" data-catmove="1" data-catname="' + esc(c) + '" aria-label="カテゴリ ' + esc(c) + ' を後へ">›</button>'
       + (c !== "日常・その他" ? '<button type="button" class="mini-btn mini-plain" data-catdel="' + esc(c) + '" aria-label="カテゴリ ' + esc(c) + ' を削除">🗑</button>' : "")
       + "</li>";
+    if (ui.catConfirm === c){
+      var n = catUsage(c);
+      html += '<li><div class="confirm-box" id="catConfirmBox" style="margin-top:0"><p>カテゴリ「' + esc(c) + '」を削除しますか？'
+        + (n > 0 ? "今" + n + "件のメモで使用中です。削除すると、そのメモからはカテゴリが外れます（メモ自体は消えません）。次に同期するとNotion側にも反映されます。"
+                 : "使っているメモはありません。")
+        + '</p><div class="form-actions" style="margin-top:.6rem">'
+        + '<button type="button" class="btn btn-sm btn-danger" id="catDelYes">このカテゴリを削除する</button>'
+        + '<button type="button" class="btn btn-sm" id="catDelNo">やめる</button></div></div></li>';
+    }
   });
   html += "</ul>";
-  if (ui.catConfirm){
-    var n = catUsage(ui.catConfirm);
-    html += '<div class="confirm-box"><p>カテゴリ「' + esc(ui.catConfirm) + '」を削除しますか？'
-      + (n > 0 ? "今" + n + "件のメモで使用中です。削除すると、そのメモからはカテゴリが外れます（メモ自体は消えません）。次に同期するとNotion側にも反映されます。"
-               : "使っているメモはありません。")
-      + '</p><div class="form-actions" style="margin-top:.6rem">'
-      + '<button type="button" class="btn btn-sm btn-danger" id="catDelYes">このカテゴリを削除する</button>'
-      + '<button type="button" class="btn btn-sm" id="catDelNo">やめる</button></div></div>';
-  }
   html += '<div class="form-actions"><button type="button" class="btn btn-accent grow" id="catOrderSave">この順番で保存</button>'
     + '<button type="button" class="btn" id="catOrderCancel">やめる</button></div>'
     + '<p class="form-note">「日常・その他」は分類の受け皿のため削除できません。</p></div>';
   return html;
 }
 function wireCatReorder(area){
+  var ccb = area.querySelector("#catConfirmBox");
+  if (ccb && ccb.scrollIntoView){ try{ ccb.scrollIntoView({ block: "nearest" }); }catch(e){} }
   var moves = area.querySelectorAll("[data-catmove]");
   for (var i=0;i<moves.length;i++){
     moves[i].addEventListener("click", function(){
@@ -1307,7 +1337,8 @@ function renderTagsPane(){
     + '<input type="text" class="boxed-input" id="tagAddInput" placeholder="新しいタグ名" aria-label="新しいタグ名" autocomplete="off" />'
     + '<button type="button" class="btn btn-sm btn-accent" id="tagAddSubmit">追加</button></div>'
     + (ui.tagAddError ? '<p class="form-err" role="alert">' + esc(ui.tagAddError) + "</p>" : "")
-    + '<p class="form-note">タグのピン留めはこの端末内の表示順（絞り込みシートと選択ピッカーの先頭固定）です。削除すると、付いていたメモからタグが外れます。</p></div>';
+    + '<p class="form-note">タグのピン留めはこの端末内の表示順（絞り込みシートと選択ピッカーの先頭固定）です。削除すると、付いていたメモからタグが外れ、Notion側のタグ選択肢からも削除されます。削除した名前は下の「作らないタグ」に記録されます。</p></div>';
+  if (ui.tagNotice) html += '<p role="status" style="color:var(--accent);font-size:.9rem;margin:.8rem 0 0;line-height:1.6">' + esc(ui.tagNotice) + "</p>";
   if (!opts.length){
     html += '<div class="empty">タグはまだありません。</div>';
   } else {
@@ -1317,19 +1348,45 @@ function renderTagsPane(){
       html += '<li class="mgmt-row-item"><span class="nm">#' + esc(o.name) + '</span><span class="cnt">' + o.count + "件</span>"
         + '<button type="button" class="mini-btn ' + (pinned ? "mini-accent" : "mini-ring") + '" data-tagpin="' + esc(o.name) + '" aria-pressed="' + pinned + '">' + (pinned ? "📌 ピン留め中" : "ピン留め") + "</button>"
         + '<button type="button" class="mini-btn mini-plain" data-tagdel="' + esc(o.name) + '" aria-label="タグ ' + esc(o.name) + ' を削除">🗑</button></li>';
+      if (ui.tagConfirm === o.name){
+        var n = tagCount(o.name);
+        html += '<li><div class="confirm-box" id="tagConfirmBox" style="margin-top:0"><p>タグ「' + esc(o.name) + '」を削除しますか？'
+          + (n > 0 ? "今" + n + "件のメモで使用中です。削除すると、そのメモからはタグが外れます（メモ自体は消えません）。"
+                   : "使っているメモはありません。")
+          + 'Notion側のタグ選択肢からも削除され、名前は「作らないタグ」に記録されます。</p><div class="form-actions" style="margin-top:.6rem">'
+          + '<button type="button" class="btn btn-sm btn-danger" id="tagDelYes" ' + (ui.tagBusy ? "disabled" : "") + '>このタグを削除する</button>'
+          + '<button type="button" class="btn btn-sm" id="tagDelNo">やめる</button></div></div></li>';
+      }
     });
     html += "</ul>";
-    if (ui.tagConfirm){
-      var n = tagCount(ui.tagConfirm);
-      html += '<div class="confirm-box"><p>タグ「' + esc(ui.tagConfirm) + '」を削除しますか？'
-        + (n > 0 ? "今" + n + "件のメモで使用中です。削除すると、そのメモからはタグが外れます（メモ自体は消えません）。"
-                 : "使っているメモはありません。")
-        + '</p><div class="form-actions" style="margin-top:.6rem">'
-        + '<button type="button" class="btn btn-sm btn-danger" id="tagDelYes">このタグを削除する</button>'
-        + '<button type="button" class="btn btn-sm" id="tagDelNo">やめる</button></div></div>';
-    }
   }
+  /* ----- 作らないタグ (shared with the viewer via a Notion page) ----- */
+  html += '<div class="set-section"><h3>作らないタグ</h3>'
+    + '<p class="desc">分類（ビューアの分類ボタンと夜の巡回）で新しく作らないタグの名前です。置き場はNotionのページ「作らないタグ」で、ビューアと共有しています。タグを削除すると、その名前が自動でここに入ります。「外す」と、また作れるようになります。</p>';
+  if (!state.settings.secret){
+    html += '<p class="form-note">いまはこの端末内の記録だけです。設定でシークレットを入れて同期すると、Notionのページと揃います。</p>';
+  } else if (state.deniedStatus === "notfound"){
+    html += '<p class="form-err" role="alert">Notionのページ「作らないタグ」が見つかりませんでした。ページを作り、このインテグレーションに接続すると共有できます。それまでの間、この端末内の記録で分類に使われないよう保持します。</p>';
+  } else if (state.deniedStatus === "error"){
+    html += '<p class="form-err" role="alert">「作らないタグ」のページを読み込めませんでした' + (state.deniedError ? "（" + esc(state.deniedError) + "）" : "") + '。インテグレーションにページが接続されているか確認してください。この端末内の記録は保持されています。</p>';
+  }
+  if (!state.deniedTags.length){
+    html += '<p class="form-note">まだありません。</p>';
+  } else {
+    html += '<ul class="mgmt-list" style="margin-top:.4rem">';
+    state.deniedTags.forEach(function(t){
+      html += '<li class="mgmt-row-item"><span class="nm">#' + esc(t) + '</span>'
+        + '<button type="button" class="mini-btn mini-ring" data-denied-remove="' + esc(t) + '" ' + (ui.deniedBusy ? "disabled" : "") + '>外す</button></li>';
+    });
+    html += "</ul>";
+  }
+  if (state.settings.secret){
+    html += '<div class="form-actions"><button type="button" class="btn btn-sm" id="deniedRefresh" ' + (ui.deniedBusy ? "disabled" : "") + '>Notionから読み直す</button></div>';
+  }
+  html += "</div>";
   pane.innerHTML = html;
+  var cb = $("tagConfirmBox");
+  if (cb && cb.scrollIntoView){ try{ cb.scrollIntoView({ block: "nearest" }); }catch(e){} }
   $("tagAddSubmit").addEventListener("click", submitTagAdd);
   $("tagAddInput").addEventListener("keydown", function(ev){ if (ev.key === "Enter"){ ev.preventDefault(); submitTagAdd(); } });
   var pins = pane.querySelectorAll("[data-tagpin]");
@@ -1346,25 +1403,95 @@ function renderTagsPane(){
     render();
   });
   var yes = $("tagDelYes");
-  if (yes) yes.addEventListener("click", function(){
-    var t = ui.tagConfirm;
-    state.memos.forEach(function(m){
-      var ix = (m.tags||[]).indexOf(t);
-      if (ix >= 0){ m.tags.splice(ix,1); if (!m.isNew) m.dirty = true; }
-    });
-    state.extraTags = state.extraTags.filter(function(x){ return x !== t; });
-    state.prefs.pinnedTags = state.prefs.pinnedTags.filter(function(x){ return x !== t; });
-    state.selectedTags = state.selectedTags.filter(function(x){ return x !== t; });
-    ui.tagConfirm = null;
-    saveMemos(); saveOptions(); render();
-  });
+  if (yes) yes.addEventListener("click", function(){ deleteTagConfirmed(); });
   var no = $("tagDelNo");
   if (no) no.addEventListener("click", function(){ ui.tagConfirm = null; render(); });
+  var dr = $("deniedRefresh");
+  if (dr) dr.addEventListener("click", function(){
+    ui.deniedBusy = true; render();
+    refreshDeniedFromNotion().then(function(){
+      ui.deniedBusy = false;
+      ui.tagNotice = state.deniedStatus === "ok" ? "「作らないタグ」をNotionから読み直しました（" + state.deniedTags.length + "件）。" : "";
+      render();
+    });
+  });
+  var rems = pane.querySelectorAll("[data-denied-remove]");
+  for (var r=0;r<rems.length;r++) rems[r].addEventListener("click", function(){
+    removeDeniedTag(this.getAttribute("data-denied-remove"));
+  });
+}
+/* Tag deletion, confirmed: strip the tag from memos on this device
+   (memos themselves stay), drop it from the local options, record
+   the name on the denylist, and remove the option from the Notion
+   data source itself — otherwise the next sync's schema re-import
+   would bring the tag straight back. When the API cannot be
+   reached right now (no secret yet), the deletion is queued and
+   applied at the next sync instead. */
+function deleteTagConfirmed(){
+  var t = ui.tagConfirm;
+  if (!t || ui.tagBusy) return;
+  state.memos.forEach(function(m){
+    var ix = (m.tags||[]).indexOf(t);
+    if (ix >= 0){ m.tags.splice(ix,1); if (!m.isNew) m.dirty = true; }
+  });
+  state.extraTags = state.extraTags.filter(function(x){ return x !== t; });
+  state.prefs.pinnedTags = state.prefs.pinnedTags.filter(function(x){ return x !== t; });
+  state.selectedTags = state.selectedTags.filter(function(x){ return x !== t; });
+  addDeniedLocal(t);
+  ui.tagConfirm = null;
+  saveMemos(); saveOptions();
+  if (!(state.settings.secret || "").trim()){
+    if (state.pendingTagDeletions.indexOf(t) < 0) state.pendingTagDeletions.push(t);
+    saveOptions();
+    ui.tagNotice = "タグ「" + t + "」を削除し、「作らないタグ」に記録しました。Notion側の選択肢の削除は、次に同期する時に行われます。";
+    render();
+    return;
+  }
+  ui.tagBusy = true;
+  ui.tagNotice = "タグ「" + t + "」を削除しました。Notion側へ反映しています…";
+  render();
+  (async function(){
+    var notes = [];
+    try{ await removeTagOptionFromNotion(t); }
+    catch(e){
+      if (state.pendingTagDeletions.indexOf(t) < 0) state.pendingTagDeletions.push(t);
+      notes.push("Notion側の選択肢の削除は次回同期で再試行します");
+    }
+    var onList = await addDeniedTagRemote(t);
+    if (!onList) notes.push("「作らないタグ」のページが見つからなかったため、記録はこの端末内に保持しました（ページをインテグレーションに接続すると共有されます）");
+    saveOptions();
+    ui.tagBusy = false;
+    ui.tagNotice = "タグ「" + t + "」を削除しました。" + (notes.length ? notes.join("。") + "。" : "Notion側の選択肢も削除し、「作らないタグ」に記録しました。");
+    render();
+  })();
+}
+function removeDeniedTag(t){
+  if (!t || ui.deniedBusy) return;
+  removeDeniedLocal(t);
+  saveOptions();
+  if (!(state.settings.secret || "").trim()){
+    if (state.pendingDeniedRemovals.indexOf(t) < 0) state.pendingDeniedRemovals.push(t);
+    saveOptions();
+    ui.tagNotice = "「" + t + "」を「作らないタグ」から外しました。Notion側への反映は次に同期する時に行われます。";
+    render();
+    return;
+  }
+  ui.deniedBusy = true; render();
+  removeDeniedTagRemote(t).then(function(ok){
+    ui.deniedBusy = false;
+    if (!ok && state.pendingDeniedRemovals.indexOf(t) < 0) state.pendingDeniedRemovals.push(t);
+    saveOptions();
+    ui.tagNotice = ok
+      ? "「" + t + "」を「作らないタグ」から外しました。"
+      : "「" + t + "」をこの端末のリストから外しました。Notionのページが見つからなかったため、ページ側への反映は次回同期で再試行します。";
+    render();
+  });
 }
 function submitTagAdd(){
   var v = ($("tagAddInput").value || "").trim().replace(/^#+/, "");
   if (!v){ ui.tagAddError = "タグ名を入力してください"; render(); return; }
   if (allTagNames().indexOf(v) >= 0){ ui.tagAddError = "そのタグは既にあります"; render(); return; }
+  reviveTag(v);
   state.extraTags.push(v);
   saveOptions(); ui.tagAddError = ""; render();
 }
@@ -1494,13 +1621,55 @@ function closeOverlays(){
   closePicker();
   render();
 }
+function isScrollableY(n){
+  if (!n || n.nodeType !== 1) return false;
+  var cs = null;
+  try{ cs = window.getComputedStyle(n); }catch(e){}
+  var oy = cs ? (cs.overflowY || cs.overflow || "") : "";
+  if (oy === "auto" || oy === "scroll" || oy === "overlay") return n.scrollHeight > n.clientHeight + 1;
+  return false;
+}
 function scrollHostOf(el){
+  /* First actually-scrollable ancestor (the .overlay in practice). */
   var n = el ? el.parentElement : null;
-  while (n && n !== document.body){
+  while (n && n !== document.body && n !== document.documentElement){
+    if (isScrollableY(n)) return n;
     if (n.classList && n.classList.contains("overlay")) return n;
     n = n.parentElement;
   }
   return null;
+}
+/* Every element whose scroll position the height re-measure below
+   could disturb: the textarea itself (title/summary scroll
+   internally), each scrollable ancestor (the .overlay on phones —
+   but on desktop the real scroller can be a different element, and
+   the old code only ever restored the .overlay + window, both
+   reading 0 there, so the view jumped to the top on every
+   keystroke), document.scrollingElement, and the window. */
+function collectScrollPositions(el){
+  var saved = [];
+  var seen = [];
+  function push(node, top){ if (node && seen.indexOf(node) < 0){ seen.push(node); saved.push({ node: node, top: top }); } }
+  if (el) push(el, el.scrollTop || 0);
+  var n = el ? el.parentElement : null;
+  while (n && n !== document.body && n !== document.documentElement){
+    if (isScrollableY(n) || (n.classList && n.classList.contains("overlay"))) push(n, n.scrollTop || 0);
+    n = n.parentElement;
+  }
+  var se = document.scrollingElement || document.documentElement;
+  if (se) push(se, se.scrollTop || 0);
+  saved.push({ node: null, top: window.scrollY || window.pageYOffset || 0 });
+  return saved;
+}
+function restoreScrollPositions(saved){
+  for (var i=0;i<saved.length;i++){
+    var s = saved[i];
+    if (s.node === null){
+      if ((window.scrollY || window.pageYOffset || 0) !== s.top) window.scrollTo(0, s.top);
+    } else if (s.node.isConnected !== false && s.node.scrollTop !== s.top){
+      try{ s.node.scrollTop = s.top; }catch(e){}
+    }
+  }
 }
 function autogrow(el){
   if (!el) return;
@@ -1511,25 +1680,27 @@ function autogrow(el){
   if (!el.getClientRects().length) return;
   /* The re-measure below sets height:"auto", which momentarily
      collapses the textarea (above all the tall body field). For that
-     instant the page is much shorter, so the overlay's scroll
-     position gets clamped to the shrunken page; when the real height
-     is restored the caret line ends up a little lower than before.
-     Repeated on every keystroke, that clamp is why the line being
-     typed kept drifting down the screen after the browser had
-     centred it on focus. Save the scroll position before measuring
-     and put it back afterwards, in the same synchronous pass (so
-     nothing paints in the collapsed state). This only cancels the
-     unintended shift: the caret itself still advances naturally as
-     lines are added, and the browser's own caret-into-view scrolling
-     after an edit is untouched. Applies to every autogrow field
-     (title, summary, body), since all share this function. */
-  var host = scrollHostOf(el);
-  var savedTop = host ? host.scrollTop : null;
-  var savedWinY = window.scrollY || window.pageYOffset || 0;
+     instant the page is much shorter, so whichever element is
+     actually scrolling gets its position clamped to the shrunken
+     page; when the real height is restored the caret line ends up
+     displaced (drifting down on phones, jumping to the top on
+     desktop where the scroller is not the .overlay). Save every
+     plausible scroller's position before measuring and put them
+     back afterwards — in the same synchronous pass (so nothing
+     paints in the collapsed state) and once more on the next
+     animation frame, in case the browser applies its clamp after
+     this pass. This only cancels the unintended shift: the caret
+     itself still advances naturally as lines are added, and the
+     browser's own caret-into-view scrolling after an edit is
+     untouched. Applies to every autogrow field (title, summary,
+     body), since all share this function. */
+  var saved = collectScrollPositions(el);
   el.style.height = "auto";
   if (el.scrollHeight > 0) el.style.height = el.scrollHeight + "px";
-  if (host && savedTop != null && host.scrollTop !== savedTop) host.scrollTop = savedTop;
-  if ((window.scrollY || window.pageYOffset || 0) !== savedWinY) window.scrollTo(0, savedWinY);
+  restoreScrollPositions(saved);
+  if (window.requestAnimationFrame){
+    requestAnimationFrame(function(){ restoreScrollPositions(saved); });
+  }
 }
 function regrowDetailFields(id){
   ["edTitle","edSummary","edBody"].forEach(function(fid){ autogrow($(fid)); });
@@ -1614,7 +1785,7 @@ function submitPickerNew(){
   var name = (pickerState.newName || "").trim().replace(/^#+/, "");
   if (!name){ pickerState.error = "タグ名を入力してください"; renderPicker(); return; }
   if (pickerState.selected.indexOf(name) >= 0){ pickerState.error = "そのタグは既に選ばれています"; renderPicker(); return; }
-  if (allTagNames().indexOf(name) < 0){ state.extraTags.push(name); saveOptions(); }
+  if (allTagNames().indexOf(name) < 0){ reviveTag(name); state.extraTags.push(name); saveOptions(); }
   pickerState.selected.push(name);
   pickerState.newName = ""; pickerState.error = "";
   renderPicker();
@@ -2163,6 +2334,7 @@ function resetWipe(){
     $("wipeZone").innerHTML = '<p class="desc" style="color:var(--danger)"><strong>本当に端末内の全データを消しますか？</strong>未同期のメモは失われます。Notion側のメモは消えません。</p><div style="display:flex;gap:.55rem;flex-wrap:wrap"><button type="button" class="btn btn-danger" id="wipeYes">はい、全て消す</button><button type="button" class="btn" id="wipeNo">やめる</button></div>';
     $("wipeYes").addEventListener("click", function(){
       state.memos = []; state.extraTags = []; state.drafts = {}; state.snapshots = [];
+      state.deniedTags = []; state.deniedStatus = ""; state.deniedError = ""; state.pendingTagDeletions = []; state.pendingDeniedRemovals = [];
       state.prefs = { manualOrder: [], categoryOrder: state.categories.slice(), pinnedTags: [], tagMode: "and" };
       state.settings = { secret:"", remember:false, dsId:DEFAULT_DS_ID, lastSyncAt:null, lastSyncNote:"" };
       state.search = ""; state.category = null; state.selectedTags = [];
@@ -2194,7 +2366,7 @@ function dateStamp(){
 function exportJson(){
   var payload = {
     app: "rokarumemozhang", version: 1, exportedAt: nowIso(),
-    categories: state.categories, extraTags: state.extraTags,
+    categories: state.categories, extraTags: state.extraTags, deniedTags: state.deniedTags.slice(),
     memos: orderedMemos(state.memos).map(function(m){
       return { title: displayTitle(m), summary: m.summary, category: m.category, tags: m.tags,
                body: m.body, pinned: m.pinned, status: m.status, link: m.link,
@@ -2252,6 +2424,7 @@ function handleImportFile(file){
         });
         if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
         if (Array.isArray(data.extraTags)) state.extraTags = data.extraTags;
+        if (Array.isArray(data.deniedTags)) state.deniedTags = data.deniedTags;
         state.prefs.manualOrder = orderedMemos(state.memos).map(function(m){ return m.id; });
         saveMemos(); saveOptions();
         pendingImport = null;
@@ -2344,20 +2517,35 @@ function blockText(b){
     default: return txt;
   }
 }
+function tightJoinGroup(type){
+  if (type === "bulleted_list_item" || type === "numbered_list_item" || type === "to_do") return "list";
+  if (type === "quote") return "quote";
+  if (type === "heading_1" || type === "heading_2" || type === "heading_3") return "heading";
+  return null;
+}
 async function fetchBodyText(pageId){
-  var texts = []; var cursor = null;
+  var texts = []; var types = []; var cursor = null;
   do{
     var q = "?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : "");
     var data = await notionFetch("/blocks/" + pageId + "/children" + q, { method: "GET" });
-    (data.results || []).forEach(function(b){ texts.push(blockText(b)); });
+    (data.results || []).forEach(function(b){ texts.push(blockText(b)); types.push(b.type); });
     cursor = data.has_more ? data.next_cursor : null;
   }while(cursor);
+  /* Blocks are paragraphs: separate blocks re-join with a blank
+     line (\n\n), so a paragraph break survives the round trip.
+     Consecutive items of the same tight group (list items, quotes,
+     headings) re-join with a single \n — the pre-existing list
+     rule. A single \n *inside* one block's text is a
+     soft line break and stays as-is inside the block's text, which
+     is what keeps \n and \n\n distinct after a round trip.
+     textToBlocks also keeps a line that is joined to a different
+     kind of line by a single \n verbatim inside the neighbouring
+     block's text, so those tight joins come back as-is too. */
   var out = [];
   for (var i=0;i<texts.length;i++){
     if (i > 0){
-      var prevList = /^(- |1\. |- \[)/.test(texts[i-1]);
-      var curList = /^(- |1\. |- \[)/.test(texts[i]);
-      out.push(prevList && curList ? "\n" : "\n\n");
+      var pg = tightJoinGroup(types[i-1]), cg = tightJoinGroup(types[i]);
+      out.push(pg && pg === cg ? "\n" : "\n\n");
     }
     out.push(texts[i]);
   }
@@ -2373,30 +2561,142 @@ function richTextOf(content){
   return chunks.map(function(c){ return { type:"text", text:{ content:c } }; });
 }
 function textToBlocks(body){
+  /* One block per paragraph: a paragraph is a run of lines with no
+     blank line between them, and its single line breaks stay
+     inside the block's rich_text as \n. Blank lines are the
+     paragraph separators. fetchBodyText mirrors this (blocks
+     re-join with \n\n), so \n vs \n\n survives a
+     save → sync → re-read round trip.
+     Lines with their own block notation (headings, quotes, list
+     items, to-dos, dividers, code fences) still become their own
+     blocks when a blank line separates them, and when they
+     continue a run of the same tight group (list items, quotes,
+     headings), which fetchBodyText re-joins with a single \n.
+     A line joined to a *different* kind of line by a single \n
+     cannot be its own block — neighbouring blocks re-join with
+     \n\n unless they share a tight group, so the \n would turn
+     into \n\n on the way back. Such a line stays verbatim
+     (notation included) inside the neighbouring block's
+     rich_text, after a \n — the same trick paragraphs use;
+     blockText prefixes only a block's first line, so the merged
+     lines read back exactly as written. The read side is
+     unchanged, so blocks stored by the older conversion keep
+     reading exactly as before. */
   var lines = String(body || "").split(/\r?\n/);
   var blocks = [];
-  var inCode = false, codeLang = "", codeBuf = [];
+  var meta = []; /* parallel to blocks: verbatim source lines of
+                    code / divider blocks, so one that turns out
+                    to be tightly joined to the next line can be
+                    reopened as plain text */
+  var inCode = false, codeLang = "", codeBuf = [], codeVerbatim = [];
+  var verbCode = false; /* a code fence merged verbatim into open */
+  var open = null; /* block being built: {type, text:[...], checked} */
+  var sep = "\n\n"; /* separator before the next content line */
+
+  function classifyLine(line){
+    var m;
+    if ((m = line.match(/^###\s+(.*)$/))) return { type:"heading_3", text:m[1] };
+    if ((m = line.match(/^##\s+(.*)$/))) return { type:"heading_2", text:m[1] };
+    if ((m = line.match(/^#\s+(.*)$/))) return { type:"heading_1", text:m[1] };
+    if (/^---+\s*$/.test(line)) return { type:"divider" };
+    if ((m = line.match(/^>\s?(.*)$/))) return { type:"quote", text:m[1] };
+    if ((m = line.match(/^- \[( |x|X)\]\s+(.*)$/))) return { type:"to_do", text:m[2], checked:m[1].toLowerCase() === "x" };
+    if ((m = line.match(/^[-・*]\s+(.*)$/))) return { type:"bulleted_list_item", text:m[1] };
+    if ((m = line.match(/^\d+[.．、]\s*(.*)$/))) return { type:"numbered_list_item", text:m[1] };
+    return { type:"paragraph", text:line };
+  }
+  function openOf(c){
+    var o = { type:c.type, text:[c.text] };
+    if (c.type === "to_do") o.checked = !!c.checked;
+    return o;
+  }
+  function flushOpen(){
+    if (!open) return;
+    var inner = { rich_text: richTextOf(open.text.join("\n")) };
+    if (open.type === "to_do") inner.checked = !!open.checked;
+    var b = { object:"block", type:open.type };
+    b[open.type] = inner;
+    blocks.push(b); meta.push(null);
+    open = null;
+  }
   function flushCode(){
     blocks.push({ object:"block", type:"code", code:{ rich_text: richTextOf(codeBuf.join("\n")), language: codeLang || "plain text" } });
-    codeBuf = []; inCode = false;
+    meta.push({ verbatim: codeVerbatim.slice() });
+    codeBuf = []; codeVerbatim = []; inCode = false;
+  }
+  /* The last emitted block sits before a line the source joins
+     with a single \n, so take it back and keep building it as
+     text. Code and divider blocks cannot hold merged lines, so
+     they reopen as a paragraph holding their verbatim source. */
+  function reopenLast(){
+    if (!blocks.length) return false;
+    var b = blocks[blocks.length - 1], m = meta[meta.length - 1];
+    if (b.type === "code" || b.type === "divider"){
+      if (!m || !m.verbatim) return false;
+      blocks.pop(); meta.pop();
+      open = { type:"paragraph", text:m.verbatim.slice() };
+      return true;
+    }
+    var o = b[b.type];
+    if (!o || !Array.isArray(o.rich_text)) return false;
+    var txt = o.rich_text.map(function(r){ return (r.text && r.text.content) || ""; }).join("");
+    blocks.pop(); meta.pop();
+    open = { type:b.type, text:txt.split("\n") };
+    if (b.type === "to_do") open.checked = !!o.checked;
+    return true;
   }
   lines.forEach(function(line){
     var fence = line.match(/^```(\S*)\s*$/);
-    if (fence){ if (inCode) flushCode(); else { inCode = true; codeLang = fence[1] || ""; } return; }
-    if (inCode){ codeBuf.push(line); return; }
-    var t = line;
-    if (!t.trim()) return;
-    var m;
-    if ((m = t.match(/^###\s+(.*)$/))) blocks.push({object:"block",type:"heading_3",heading_3:{rich_text:richTextOf(m[1])}});
-    else if ((m = t.match(/^##\s+(.*)$/))) blocks.push({object:"block",type:"heading_2",heading_2:{rich_text:richTextOf(m[1])}});
-    else if ((m = t.match(/^#\s+(.*)$/))) blocks.push({object:"block",type:"heading_1",heading_1:{rich_text:richTextOf(m[1])}});
-    else if ((m = t.match(/^---+\s*$/))) blocks.push({object:"block",type:"divider",divider:{}});
-    else if ((m = t.match(/^>\s?(.*)$/))) blocks.push({object:"block",type:"quote",quote:{rich_text:richTextOf(m[1])}});
-    else if ((m = t.match(/^- \[( |x|X)\]\s+(.*)$/))) blocks.push({object:"block",type:"to_do",to_do:{rich_text:richTextOf(m[2]),checked:m[1].toLowerCase()==="x"}});
-    else if ((m = t.match(/^[-・*]\s+(.*)$/))) blocks.push({object:"block",type:"bulleted_list_item",bulleted_list_item:{rich_text:richTextOf(m[1])}});
-    else if ((m = t.match(/^\d+[.．、]\s*(.*)$/))) blocks.push({object:"block",type:"numbered_list_item",numbered_list_item:{rich_text:richTextOf(m[1])}});
-    else blocks.push({object:"block",type:"paragraph",paragraph:{rich_text:richTextOf(t)}});
+    if (verbCode){
+      open.text.push(line);
+      if (fence) verbCode = false;
+      sep = "\n";
+      return;
+    }
+    if (inCode){
+      codeVerbatim.push(line);
+      if (fence) flushCode(); else codeBuf.push(line);
+      sep = "\n";
+      return;
+    }
+    if (fence){
+      if (!open && sep === "\n") reopenLast();
+      if (open){ open.text.push(line); verbCode = true; }
+      else { inCode = true; codeLang = fence[1] || ""; codeBuf = []; codeVerbatim = [line]; }
+      sep = "\n";
+      return;
+    }
+    if (!line.trim()){ flushOpen(); sep = "\n\n"; return; }
+    var c = classifyLine(line);
+    if (c.type === "divider"){
+      if (!open && sep === "\n") reopenLast();
+      if (open) open.text.push(line);
+      else { blocks.push({ object:"block", type:"divider", divider:{} }); meta.push({ verbatim:[line] }); }
+      sep = "\n";
+      return;
+    }
+    if (!open && sep === "\n") reopenLast();
+    if (!open){
+      /* A blank line in front of a block of the same tight group
+         as the previous block would be lost on the way back (such
+         blocks re-join with a single \n), so an empty paragraph
+         stands between them as the separator: the read side joins
+         it with \n\n on both sides and normalizeBodyText folds
+         the run back to a single blank line. */
+      var lg = blocks.length ? tightJoinGroup(blocks[blocks.length - 1].type) : null;
+      var cg = tightJoinGroup(c.type);
+      if (sep === "\n\n" && lg && cg && lg === cg){
+        blocks.push({ object:"block", type:"paragraph", paragraph:{ rich_text: [] } });
+        meta.push(null);
+      }
+      open = openOf(c); sep = "\n"; return;
+    }
+    var g = tightJoinGroup(c.type), og = tightJoinGroup(open.type);
+    if (g && og && g === og){ flushOpen(); open = openOf(c); }
+    else open.text.push(line); /* tight join across kinds: verbatim */
+    sep = "\n";
   });
+  flushOpen();
   if (inCode) flushCode();
   return blocks;
 }
@@ -2435,8 +2735,8 @@ function propertiesOf(m){
 async function fetchSchema(){
   var ds = await notionFetch("/data_sources/" + encodeURIComponent(state.settings.dsId), { method: "GET" });
   var pr = ds.properties || {};
-  var cats = (((pr["カテゴリ"] || {}).select || {}).options || []).map(function(o){ return { name:o.name, color:o.color }; });
-  var tags = (((pr["タグ"] || {}).multi_select || {}).options || []).map(function(o){ return { name:o.name, color:o.color }; });
+  var cats = (((pr["カテゴリ"] || {}).select || {}).options || []).map(function(o){ return { id:o.id, name:o.name, color:o.color }; });
+  var tags = (((pr["タグ"] || {}).multi_select || {}).options || []).map(function(o){ return { id:o.id, name:o.name, color:o.color }; });
   schemaCache = { categories: cats, tags: tags };
   return schemaCache;
 }
@@ -2456,6 +2756,133 @@ async function ensureOptions(neededCats, neededTags){
   }
   await notionFetch("/data_sources/" + encodeURIComponent(state.settings.dsId), {
     method: "PATCH", body: JSON.stringify({ properties: props })
+  });
+  await fetchSchema();
+}
+
+/* ================= 「作らないタグ」 page on Notion =================
+   Shared home of the denylist: a standalone page titled
+   「作らないタグ」 (separate from the memo database), with one tag
+   name per bullet in its body. The viewer reads/writes the same
+   page; this app finds it by title search and reads/writes it
+   directly with the device's own secret. A missing/unreachable
+   page never blocks sync or deletion — the device keeps its local
+   record and the tags pane says so. */
+var DENIED_PAGE_TITLE = "作らないタグ";
+var deniedPageIdCache = null;
+function searchedPageTitle(p){
+  if (p.child_page && p.child_page.title) return p.child_page.title;
+  var props = p.properties || {};
+  for (var k in props){
+    if (props[k] && props[k].type === "title") return rtPlain(props[k].title);
+  }
+  return "";
+}
+async function findDeniedPageId(){
+  if (deniedPageIdCache) return deniedPageIdCache;
+  var data = await notionFetch("/search", {
+    method: "POST",
+    body: JSON.stringify({ query: DENIED_PAGE_TITLE, filter: { value: "page", property: "object" }, page_size: 25 })
+  });
+  var found = null;
+  (data.results || []).forEach(function(p){
+    if (found || !p || p.object !== "page") return;
+    if (searchedPageTitle(p).trim() === DENIED_PAGE_TITLE) found = p.id;
+  });
+  deniedPageIdCache = found;
+  return found;
+}
+async function fetchDeniedBlocks(pageId){
+  var items = []; var cursor = null;
+  do{
+    var q = "?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : "");
+    var data = await notionFetch("/blocks/" + pageId + "/children" + q, { method: "GET" });
+    (data.results || []).forEach(function(b){
+      var o = b[b.type] || {};
+      if (!("rich_text" in o)) return;
+      var name = rtPlain(o.rich_text).trim().replace(/^[-・*]\s+/, "").replace(/^#+/, "").trim();
+      if (name) items.push({ id: b.id, name: name });
+    });
+    cursor = data.has_more ? data.next_cursor : null;
+  }while(cursor);
+  return items;
+}
+/* Refresh state.deniedTags from the page. Never throws: failures
+   land in state.deniedStatus ("notfound" / "error") and the local
+   record is kept. Local changes not yet on the page (queued
+   deletions / removals) are merged over the page's contents. */
+async function refreshDeniedFromNotion(){
+  try{
+    var pageId = await findDeniedPageId();
+    if (!pageId){
+      state.deniedStatus = "notfound"; state.deniedError = "";
+      return false;
+    }
+    var items = await fetchDeniedBlocks(pageId);
+    var names = [];
+    items.forEach(function(it){ if (names.indexOf(it.name) < 0) names.push(it.name); });
+    state.pendingTagDeletions.forEach(function(t){ if (names.indexOf(t) < 0) names.push(t); });
+    names = names.filter(function(t){ return state.pendingDeniedRemovals.indexOf(t) < 0; });
+    state.deniedTags = names;
+    state.deniedStatus = "ok"; state.deniedError = "";
+    saveOptions();
+    return true;
+  }catch(e){
+    state.deniedStatus = "error";
+    state.deniedError = e && e.message ? e.message : "";
+    return false;
+  }
+}
+async function addDeniedTagRemote(name){
+  try{
+    var pageId = await findDeniedPageId();
+    if (!pageId){ state.deniedStatus = "notfound"; return false; }
+    var items = await fetchDeniedBlocks(pageId);
+    var exists = false;
+    items.forEach(function(it){ if (it.name === name) exists = true; });
+    if (!exists){
+      await notionFetch("/blocks/" + pageId + "/children", {
+        method: "PATCH",
+        body: JSON.stringify({ children: [{ object: "block", type: "bulleted_list_item", bulleted_list_item: { rich_text: richTextOf(name) } }] })
+      });
+    }
+    state.deniedStatus = "ok"; state.deniedError = "";
+    return true;
+  }catch(e){
+    state.deniedStatus = "error"; state.deniedError = e && e.message ? e.message : "";
+    return false;
+  }
+}
+async function removeDeniedTagRemote(name){
+  try{
+    var pageId = await findDeniedPageId();
+    if (!pageId){ state.deniedStatus = "notfound"; return false; }
+    var items = await fetchDeniedBlocks(pageId);
+    for (var i=0;i<items.length;i++){
+      if (items[i].name === name) await notionFetch("/blocks/" + items[i].id, { method: "DELETE" });
+    }
+    state.deniedStatus = "ok"; state.deniedError = "";
+    return true;
+  }catch(e){
+    state.deniedStatus = "error"; state.deniedError = e && e.message ? e.message : "";
+    return false;
+  }
+}
+/* Remove one tag option from the data source schema, keeping every
+   other option (full-list update, ids preserved where known). */
+async function removeTagOptionFromNotion(name){
+  await fetchSchema();
+  var remaining = schemaCache.tags.filter(function(o){ return o.name !== name; });
+  if (remaining.length === schemaCache.tags.length) return;
+  var options = remaining.map(function(o){
+    var out = { name: o.name };
+    if (o.id) out.id = o.id;
+    if (o.color) out.color = o.color;
+    return out;
+  });
+  await notionFetch("/data_sources/" + encodeURIComponent(state.settings.dsId), {
+    method: "PATCH",
+    body: JSON.stringify({ properties: { "タグ": { multi_select: { options: options } } } })
   });
   await fetchSchema();
 }
@@ -2480,8 +2907,39 @@ async function runSync(){
   state.syncing = true; render();
   try{
     await fetchSchema();
+    /* 「作らないタグ」: refresh from its Notion page first (never
+       blocks the sync), then apply tag deletions / list removals
+       queued while offline. Denied names are never re-imported
+       from the schema below. */
+    await refreshDeniedFromNotion();
+    var deniedNote = "";
+    if (state.deniedStatus === "notfound") deniedNote = "「作らないタグ」のページが見つからなかったため、その一覧の確認はできませんでした（この端末内の記録で続けています）";
+    else if (state.deniedStatus === "error") deniedNote = "「作らないタグ」のページを読み込めなかったため、この端末内の記録で続けています";
+    if (state.pendingTagDeletions.length){
+      var stillPending = [];
+      for (var pd=0;pd<state.pendingTagDeletions.length;pd++){
+        var pdName = state.pendingTagDeletions[pd];
+        var pdOk = true;
+        try{ await removeTagOptionFromNotion(pdName); }catch(e){ pdOk = false; }
+        var pdListed = await addDeniedTagRemote(pdName);
+        if (!pdOk) stillPending.push(pdName);
+        else if (!pdListed && state.deniedStatus === "error" && state.pendingDeniedRemovals.indexOf(pdName) < 0){ /* page unreachable: local record already holds the name */ }
+      }
+      state.pendingTagDeletions = stillPending;
+    }
+    if (state.pendingDeniedRemovals.length){
+      var stillRemoving = [];
+      for (var pr2=0;pr2<state.pendingDeniedRemovals.length;pr2++){
+        var prName = state.pendingDeniedRemovals[pr2];
+        var prOk = await removeDeniedTagRemote(prName);
+        if (!prOk && state.deniedStatus === "error") stillRemoving.push(prName);
+      }
+      state.pendingDeniedRemovals = stillRemoving;
+      await refreshDeniedFromNotion();
+    }
+    saveOptions();
     schemaCache.categories.forEach(function(o){ if (state.categories.indexOf(o.name) < 0) state.categories.push(o.name); });
-    schemaCache.tags.forEach(function(o){ if (state.extraTags.indexOf(o.name) < 0) state.extraTags.push(o.name); });
+    schemaCache.tags.forEach(function(o){ if (!isDeniedTag(o.name) && state.extraTags.indexOf(o.name) < 0) state.extraTags.push(o.name); });
 
     var notionList = []; var cursor = null;
     do{
@@ -2554,7 +3012,9 @@ async function runSync(){
 
     // Register every locally known category/tag option (covers
     // options added from the management UI, not just memo edits).
-    await ensureOptions(state.categories.slice(), allTagNames());
+    // Denied names are not re-registered unless a memo still uses
+    // them (the denylist governs creation, not existing use).
+    await ensureOptions(state.categories.slice(), allTagNames().filter(function(t){ return !isDeniedTag(t) || tagCount(t) > 0; }));
 
     var pushed = 0, trashed = 0, pushErrors = [];
     var after = [];
@@ -2608,6 +3068,7 @@ async function runSync(){
     if (trashed) summary.push("ゴミ箱へ " + trashed + "件");
     if (newConflicts) summary.push("競合 " + newConflicts + "件（保留中）");
     if (pushErrors.length) summary.push("送信できなかったメモ：" + pushErrors.join(" ／ "));
+    if (deniedNote) summary.push(deniedNote);
     state.settings.lastSyncNote = summary.join(" ・ ") + "。";
     snapshotIfChanged(beforeMemos);
   }catch(e){
